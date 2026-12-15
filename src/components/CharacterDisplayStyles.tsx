@@ -8,8 +8,7 @@ import {
   Eye,
   EyeOff,
   Trash2,
-  Loader2,
-  Smile
+  Loader2
 } from "lucide-react";
 import { MediaCharacter, SubtitleCue } from "../types";
 
@@ -27,103 +26,18 @@ export const CHARACTER_DISPLAY_STYLES: CharacterDisplayStyleMeta[] = [
     id: "style_1",
     num: 1,
     title: "الصورة الجانبية الكبيرة",
-    subtitle: "بورتريه كبير على الجانب مع الاسم فوق النص"
+    subtitle: "بورتريه دائري كبير على الجانب مع الاسم فوق النص"
   },
   {
     id: "style_7",
     num: 2,
     title: "تجميع المتحدث المتتالي",
-    subtitle: "يُبرز وحدة المتحدث عند التبديل بخط اتصال عمودي"
-  }
-];
-
-export type EmojiDisplayStyleId =
-  | "emoji_1"
-  | "emoji_2"
-  | "emoji_3"
-  | "emoji_4"
-  | "emoji_5"
-  | "emoji_6"
-  | "emoji_7"
-  | "emoji_8"
-  | "emoji_9"
-  | "emoji_10";
-
-export interface EmojiDisplayStyleMeta {
-  id: EmojiDisplayStyleId;
-  num: number;
-  title: string;
-  subtitle: string;
-}
-
-export const EMOJI_DISPLAY_STYLES: EmojiDisplayStyleMeta[] = [
-  {
-    id: "emoji_1",
-    num: 1,
-    title: "كبسولة أفقية (صورة ← إيموجي)",
-    subtitle: "إطار بيضاوي واحد يضم الصورة يميناً والإيموجي يساراً"
-  },
-  {
-    id: "emoji_2",
-    num: 2,
-    title: "كبسولة عمودية (صورة ↓ إيموجي)",
-    subtitle: "عمود بيضاوي واحد: الصورة بالأعلى والإيموجي مدمج تحتها"
-  },
-  {
-    id: "emoji_3",
-    num: 3,
-    title: "بطاقة ثنائية مقسومة أفقياً",
-    subtitle: "مربع منحني مقسوم بنصفين متصلين مع فاصل رفيع"
-  },
-  {
-    id: "emoji_4",
-    num: 4,
-    title: "بطاقة التاج العلوي",
-    subtitle: "وحدة عمودية موحدة: شريط الإيموجي بالأعلى وفوق الصورة"
-  },
-  {
-    id: "emoji_5",
-    num: 5,
-    title: "قاعدة التمثال السفلية",
-    subtitle: "صورة بارزة تلتصق بها قاعدة سفلية مدمجة للإيموجي"
-  },
-  {
-    id: "emoji_6",
-    num: 6,
-    title: "جناح المشاعر العكسي (إيموجي ← صورة)",
-    subtitle: "كبسولة موحدة تبدأ بالإيموجي يميناً ثم الصورة يساراً"
-  },
-  {
-    id: "emoji_7",
-    num: 7,
-    title: "الجناح الجانبي الملتصق",
-    subtitle: "صورة ناعمة متصلة بلسان جانبي موحد للمشاعر"
-  },
-  {
-    id: "emoji_8",
-    num: 8,
-    title: "شريط التوأم المتساوي",
-    subtitle: "الصورة والإيموجي بنفس الارتفاع تماماً داخل حلقة خارجية واحدة"
-  },
-  {
-    id: "emoji_9",
-    num: 9,
-    title: "عمود علوي + اسم مدمج",
-    subtitle: "لوح رأسي أنيق يجمع الصورة ثم شريط الإيموجي بإطار زجاجي"
-  },
-  {
-    id: "emoji_10",
-    num: 10,
-    title: "صينية المستطيل العريض",
-    subtitle: "مستطيل منحني ناعم يجمع مربع الصورة ومربع الإيموجي ككتلة واحدة"
+    subtitle: "يُبرز صورة المتحدث الكبيرة عند التبديل بخط اتصال عمودي"
   }
 ];
 
 const TEMP_STYLE_STORAGE_KEY = "media_player_char_display_style_temp";
 export const DEFAULT_CHARACTER_DISPLAY_STYLE: CharacterDisplayStyleId = "style_1";
-
-const TEMP_EMOJI_STYLE_STORAGE_KEY = "media_player_char_emoji_style_temp";
-export const DEFAULT_EMOJI_DISPLAY_STYLE: EmojiDisplayStyleId = "emoji_1";
 
 export function loadTempCharacterDisplayStyle(): CharacterDisplayStyleId {
   if (typeof window === "undefined") return DEFAULT_CHARACTER_DISPLAY_STYLE;
@@ -143,244 +57,11 @@ export function saveTempCharacterDisplayStyle(styleId: CharacterDisplayStyleId):
   } catch {}
 }
 
-export function loadTempEmojiDisplayStyle(): EmojiDisplayStyleId {
-  if (typeof window === "undefined") return DEFAULT_EMOJI_DISPLAY_STYLE;
-  try {
-    const raw = localStorage.getItem(TEMP_EMOJI_STYLE_STORAGE_KEY) as EmojiDisplayStyleId | null;
-    if (raw && EMOJI_DISPLAY_STYLES.some((s) => s.id === raw)) {
-      return raw;
-    }
-  } catch {}
-  return DEFAULT_EMOJI_DISPLAY_STYLE;
-}
-
-export function saveTempEmojiDisplayStyle(styleId: EmojiDisplayStyleId): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(TEMP_EMOJI_STYLE_STORAGE_KEY, styleId);
-  } catch {}
-}
-
 export interface ResolvedCueSpeaker {
   id: string;
   name: string;
   avatarUrl: string;
 }
-
-/* ============================================================================
-   UNIFIED MERGED [AVATAR + EMOJI] ELEMENT (10 Cohesive Single-Unit Styles)
-   No overlapping over the face, no clutter in the sentence area.
-   ============================================================================ */
-const MergedAvatarEmojiUnit: React.FC<{
-  avatarUrl: string;
-  name: string;
-  emoji?: string | null;
-  emojiStyleId: EmojiDisplayStyleId;
-  isSkyTheme: boolean;
-  isCurrent?: boolean;
-  compact?: boolean;
-}> = ({
-  avatarUrl,
-  name,
-  emoji,
-  emojiStyleId,
-  isSkyTheme,
-  isCurrent = false,
-  compact = false
-}) => {
-  const cleanEmoji = emoji?.trim() || "";
-  const shellBorder = isCurrent
-    ? isSkyTheme
-      ? "border-[#5EC6F2] ring-1 ring-[#5EC6F2]/40 shadow-[0_0_12px_rgba(94,198,242,0.22)]"
-      : "border-blue-400 ring-1 ring-blue-400/40 shadow-[0_0_12px_rgba(96,165,250,0.25)]"
-    : isSkyTheme
-    ? "border-white/15"
-    : "border-slate-700/90";
-
-  const shellSurface = isSkyTheme ? "bg-[#151A22]/95" : "bg-slate-900/95";
-  const dividerColor = isSkyTheme ? "bg-white/12" : "bg-slate-700/80";
-  const moodBg = isSkyTheme ? "bg-[#5EC6F2]/10" : "bg-indigo-500/12";
-
-  const renderImg = (cls: string) =>
-    avatarUrl ? (
-      <img src={avatarUrl} alt={name} className={`${cls} object-cover shrink-0 block`} />
-    ) : (
-      <span
-        className={`${cls} shrink-0 flex items-center justify-center font-black text-xs ${
-          isSkyTheme ? "bg-[#5EC6F2]/25 text-[#5EC6F2]" : "bg-indigo-500/30 text-indigo-200"
-        }`}
-      >
-        {name.slice(0, 1)}
-      </span>
-    );
-
-  // Fallback when cue has character but no emoji yet: clean portrait
-  if (!cleanEmoji) {
-    const dim = compact ? "w-9 h-9" : "w-11 h-11";
-    return (
-      <div className={`rounded-full p-0.5 border ${shellBorder} ${shellSurface} shrink-0 inline-flex`}>
-        {renderImg(`${dim} rounded-full`)}
-      </div>
-    );
-  }
-
-  switch (emojiStyleId) {
-    // 1. Horizontal Pill Capsule (Avatar -> Emoji inside one elongated pill)
-    case "emoji_1":
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-center gap-1.5 p-0.5 pl-2.5 rounded-full border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-8 h-8 rounded-full" : "w-10 h-10 rounded-full")}
-          <span className={`w-px ${compact ? "h-4" : "h-5"} ${dividerColor}`} />
-          <span className={`${compact ? "text-base" : "text-lg"} leading-none select-none`}>{cleanEmoji}</span>
-        </div>
-      );
-
-    // 2. Vertical Totem Capsule (Avatar on top, Emoji tucked underneath inside one vertical pill)
-    case "emoji_2":
-      return (
-        <div
-          className={`inline-flex flex-col items-center gap-1 p-0.5 pb-1.5 rounded-full border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-8 h-8 rounded-full" : "w-10 h-10 rounded-full")}
-          <span className={`${compact ? "text-sm" : "text-base"} leading-none select-none`}>{cleanEmoji}</span>
-        </div>
-      );
-
-    // 3. Split Vertical Tile (Rounded box divided cleanly side-by-side)
-    case "emoji_3":
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-stretch rounded-2xl overflow-hidden border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-9 h-9" : "w-11 h-11")}
-          <div
-            className={`flex items-center justify-center border-r border-white/10 ${moodBg} ${
-              compact ? "w-7 h-9 text-sm" : "w-9 h-11 text-base"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </div>
-        </div>
-      );
-
-    // 4. Top-Mood Crown Card (Emoji strip on top connected seamlessly to portrait below)
-    case "emoji_4":
-      return (
-        <div
-          className={`inline-flex flex-col items-stretch rounded-2xl overflow-hidden border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          <div
-            className={`flex items-center justify-center border-b border-white/10 ${moodBg} ${
-              compact ? "h-5 text-xs" : "h-6 text-sm"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </div>
-          {renderImg(compact ? "w-9 h-8" : "w-11 h-10")}
-        </div>
-      );
-
-    // 5. Pedestal Base Card (Portrait on top with a unified bottom chin holding the emoji)
-    case "emoji_5":
-      return (
-        <div
-          className={`inline-flex flex-col items-stretch rounded-2xl overflow-hidden border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-9 h-8" : "w-11 h-10")}
-          <div
-            className={`flex items-center justify-center border-t border-white/10 ${moodBg} ${
-              compact ? "h-5 text-xs" : "h-6 text-sm"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </div>
-        </div>
-      );
-
-    // 6. Reverse Horizontal Pill (Emoji leads on the right -> Avatar on the left inside one capsule)
-    case "emoji_6":
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-center gap-1.5 p-0.5 pr-2.5 rounded-full border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          <span className={`${compact ? "text-base" : "text-lg"} leading-none select-none`}>{cleanEmoji}</span>
-          <span className={`w-px ${compact ? "h-4" : "h-5"} ${dividerColor}`} />
-          {renderImg(compact ? "w-8 h-8 rounded-full" : "w-10 h-10 rounded-full")}
-        </div>
-      );
-
-    // 7. Docked Side-Tab Frame (Rounded avatar + smooth attached vertical mood wing)
-    case "emoji_7":
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-center p-0.5 gap-0.5 rounded-2xl border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-9 h-9 rounded-xl" : "w-11 h-11 rounded-xl")}
-          <div
-            className={`flex items-center justify-center rounded-xl ${moodBg} ${
-              compact ? "w-7 h-9 text-sm" : "w-8 h-11 text-base"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </div>
-        </div>
-      );
-
-    // 8. Equal-Height Twin Pill (Avatar circle and Emoji circle sized identically inside one outer pill)
-    case "emoji_8":
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-center gap-1 p-0.5 rounded-full border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-8 h-8 rounded-full" : "w-10 h-10 rounded-full")}
-          <span
-            className={`inline-flex items-center justify-center rounded-full ${moodBg} ${
-              compact ? "w-8 h-8 text-base" : "w-10 h-10 text-xl"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </span>
-        </div>
-      );
-
-    // 9. Glass Totem Tile (Vertical pill-rectangle with padded portrait + emoji pill below inside one shell)
-    case "emoji_9":
-      return (
-        <div
-          className={`inline-flex flex-col items-center gap-1 p-1 rounded-2xl border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-8 h-8 rounded-xl" : "w-10 h-10 rounded-xl")}
-          <span
-            className={`w-full flex items-center justify-center rounded-lg ${moodBg} ${
-              compact ? "py-0.5 text-xs" : "py-0.5 text-sm"
-            } leading-none select-none`}
-          >
-            {cleanEmoji}
-          </span>
-        </div>
-      );
-
-    // 10. Wide Stadium Tray (Soft rectangular stadium tray housing square-rounded avatar + emoji)
-    case "emoji_10":
-    default:
-      return (
-        <div
-          dir="rtl"
-          className={`inline-flex items-center gap-1.5 p-1 pl-2 rounded-2xl border ${shellBorder} ${shellSurface} shrink-0`}
-        >
-          {renderImg(compact ? "w-8 h-8 rounded-xl" : "w-10 h-10 rounded-xl")}
-          <span className={`${compact ? "text-base" : "text-lg"} leading-none select-none`}>{cleanEmoji}</span>
-        </div>
-      );
-  }
-};
 
 /* ============================================================================
    STAGE FLOATING SPEAKER BADGE (Shown above subtitle on Audio/Video stage)
@@ -389,32 +70,17 @@ export const StageSpeakerBadge: React.FC<{
   speaker: ResolvedCueSpeaker;
   styleId: CharacterDisplayStyleId;
   isSkyTheme: boolean;
-  emoji?: string | null;
-  emojiStyleId?: EmojiDisplayStyleId;
-}> = ({ speaker, styleId, isSkyTheme, emoji, emojiStyleId = "emoji_1" }) => {
-  const hasEmoji = Boolean(emoji && emoji.trim());
+}> = ({ speaker, styleId, isSkyTheme }) => {
+  const accentRing = isSkyTheme ? "border-[#5EC6F2]/70" : "border-blue-400/70";
 
   if (styleId === "style_7") {
     return (
       <div dir="rtl" className="flex flex-col items-center gap-1">
-        {hasEmoji ? (
-          <MergedAvatarEmojiUnit
-            avatarUrl={speaker.avatarUrl}
-            name={speaker.name}
-            emoji={emoji}
-            emojiStyleId={emojiStyleId}
-            isSkyTheme={isSkyTheme}
-            isCurrent={true}
-          />
-        ) : (
-          <img
-            src={speaker.avatarUrl}
-            alt={speaker.name}
-            className={`w-12 h-12 rounded-full object-cover border-2 ${
-              isSkyTheme ? "border-[#5EC6F2]/70" : "border-blue-400/70"
-            } shadow-[0_4px_18px_rgba(0,0,0,0.75)]`}
-          />
-        )}
+        <img
+          src={speaker.avatarUrl}
+          alt={speaker.name}
+          className={`w-12 h-12 rounded-full object-cover border-2 ${accentRing} shadow-[0_4px_18px_rgba(0,0,0,0.75)]`}
+        />
         <span className="px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow">
           {speaker.name}
         </span>
@@ -423,26 +89,15 @@ export const StageSpeakerBadge: React.FC<{
   }
 
   return (
-    <div dir="rtl" className="inline-flex items-center gap-2.5 bg-black/80 backdrop-blur-md border border-white/20 rounded-2xl p-1 pl-3.5 shadow-2xl">
-      {hasEmoji ? (
-        <MergedAvatarEmojiUnit
-          avatarUrl={speaker.avatarUrl}
-          name={speaker.name}
-          emoji={emoji}
-          emojiStyleId={emojiStyleId}
-          isSkyTheme={isSkyTheme}
-          isCurrent={true}
-          compact={true}
-        />
-      ) : (
-        <img
-          src={speaker.avatarUrl}
-          alt={speaker.name}
-          className={`w-10 h-10 rounded-full object-cover border-2 ${
-            isSkyTheme ? "border-[#5EC6F2]/70" : "border-blue-400/70"
-          } shrink-0`}
-        />
-      )}
+    <div
+      dir="rtl"
+      className="inline-flex items-center gap-2.5 pl-3.5 pr-1.5 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl"
+    >
+      <img
+        src={speaker.avatarUrl}
+        alt={speaker.name}
+        className={`w-10 h-10 rounded-full object-cover border-2 ${accentRing} shrink-0`}
+      />
       <span className="text-xs sm:text-[13px] font-bold text-white leading-none">
         {speaker.name}
       </span>
@@ -451,15 +106,13 @@ export const StageSpeakerBadge: React.FC<{
 };
 
 /* ============================================================================
-   TRANSCRIPT CUE ROW RENDERER (Style 1 & Style 7 + 10 Unified Avatar-Emoji Units)
+   TRANSCRIPT CUE ROW RENDERER (Style 1 & Style 7)
    ============================================================================ */
 export interface TranscriptCueRowProps {
   cue: SubtitleCue;
   speaker: ResolvedCueSpeaker | null;
   isSameSpeakerAsPrev: boolean;
   styleId: CharacterDisplayStyleId;
-  cueEmoji?: string | null;
-  emojiStyleId?: EmojiDisplayStyleId;
   isCurrent: boolean;
   activeCueRef: React.RefObject<HTMLDivElement | null>;
   isSkyTheme: boolean;
@@ -485,8 +138,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   speaker,
   isSameSpeakerAsPrev,
   styleId,
-  cueEmoji,
-  emojiStyleId = "emoji_1",
   isCurrent,
   activeCueRef,
   isSkyTheme,
@@ -506,8 +157,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   onOpenShadowing,
   onToggleCueMenu
 }) => {
-  const cleanEmoji = cueEmoji?.trim() || "";
-
   const rowBaseSurface = isSkyStudio
     ? `px-3.5 py-2.5 ${isCurrent ? "bg-[#222831] text-white" : "hover:bg-white/[0.03] text-[#D1D5DB] hover:text-white"}`
     : isSkyMinimal
@@ -573,7 +222,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
     </div>
   );
 
-  // Pure, clean, distraction-free sentence area (NO emojis scattered inside text block)
   const mainTextBlock = (
     <>
       <p
@@ -602,6 +250,11 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   );
 
   const activeAccentColor = isSkyTheme ? "text-[#5EC6F2]" : "text-blue-300";
+  const activeAvatarRing = isCurrent
+    ? isSkyTheme
+      ? "ring-2 ring-[#5EC6F2] border-[#5EC6F2]"
+      : "ring-2 ring-blue-400 border-blue-400"
+    : "border-white/15";
 
   const wrapRow = (extraClass: string, children: React.ReactNode) => (
     <div
@@ -637,7 +290,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   }
 
   /* ==============================================================
-     STYLE 7: Grouped Speaker Flow (Unified Avatar+Emoji Header on Switch)
+     STYLE 7: Grouped Speaker Flow (Big Header on Speaker Switch)
      ============================================================== */
   if (styleId === "style_7") {
     return wrapRow("flex flex-col gap-1.5", (
@@ -647,26 +300,23 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
             <button
               type="button"
               onClick={onOpenSpeakerPicker}
-              className="inline-flex items-center gap-2.5 cursor-pointer min-w-0"
+              className="inline-flex items-center gap-2.5 cursor-pointer"
               title="اضغط لتغيير الشخصية أو إزالتها"
             >
-              <MergedAvatarEmojiUnit
-                avatarUrl={speaker.avatarUrl}
-                name={speaker.name}
-                emoji={cleanEmoji}
-                emojiStyleId={emojiStyleId}
-                isSkyTheme={isSkyTheme}
-                isCurrent={isCurrent}
+              <img
+                src={speaker.avatarUrl}
+                alt={speaker.name}
+                className={`w-11 h-11 rounded-full object-cover border-2 shadow-md ${activeAvatarRing}`}
               />
               <span
-                className={`text-xs sm:text-[13px] font-black truncate ${
+                className={`text-xs sm:text-[13px] font-black ${
                   isCurrent ? activeAccentColor : "text-white"
                 }`}
               >
                 {speaker.name}
               </span>
             </button>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-1">
               {timestampBtn}
               {actionsGroup}
             </div>
@@ -675,7 +325,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
 
         <div className="flex items-center justify-between gap-2 w-full" dir="rtl">
           <div
-            className={`flex-1 min-w-0 flex items-start gap-2 pr-3 mr-4 border-r-2 ${
+            className={`flex-1 min-w-0 space-y-1 pr-3 mr-4 border-r-2 ${
               isCurrent
                 ? isSkyTheme
                   ? "border-[#5EC6F2]"
@@ -683,15 +333,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
                 : "border-white/15"
             }`}
           >
-            {isSameSpeakerAsPrev && cleanEmoji && (
-              <span
-                className="text-sm leading-none select-none shrink-0 mt-0.5 opacity-90"
-                title="مشاعر المتحدث في هذه الجملة"
-              >
-                {cleanEmoji}
-              </span>
-            )}
-            <div className="flex-1 min-w-0 space-y-1">{mainTextBlock}</div>
+            {mainTextBlock}
           </div>
           {isSameSpeakerAsPrev && (
             <div className="flex items-center gap-1 shrink-0">
@@ -705,7 +347,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   }
 
   /* ==============================================================
-     STYLE 1: Large Side Portrait (Merged [Avatar + Emoji] Single Element)
+     STYLE 1: Large Side Circular Portrait (Default)
      ============================================================== */
   return wrapRow("flex items-start justify-between gap-2.5", (
     <>
@@ -716,20 +358,16 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
           }`}
         />
       )}
-
       <button
         type="button"
         onClick={onOpenSpeakerPicker}
-        className="shrink-0 mt-0.5 cursor-pointer focus:outline-none transition-transform group-hover:scale-[1.02]"
+        className="shrink-0 mt-0.5 cursor-pointer rounded-full focus:outline-none"
         title="اضغط لتغيير الشخصية أو إزالتها"
       >
-        <MergedAvatarEmojiUnit
-          avatarUrl={speaker.avatarUrl}
-          name={speaker.name}
-          emoji={cleanEmoji}
-          emojiStyleId={emojiStyleId}
-          isSkyTheme={isSkyTheme}
-          isCurrent={isCurrent}
+        <img
+          src={speaker.avatarUrl}
+          alt={speaker.name}
+          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border-2 transition-transform group-hover:scale-105 shadow-md ${activeAvatarRing}`}
         />
       </button>
 
@@ -755,7 +393,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
 };
 
 /* ============================================================================
-   CHARACTER & EMOJI DISPLAY SETTINGS MODAL (2 Char Styles + 10 Unified Emoji Units)
+   CHARACTER DISPLAY & VISIBILITY SETTINGS MODAL (2 Styles + Hide / Clear)
    ============================================================================ */
 export const CharacterStylePickerModal: React.FC<{
   isOpen: boolean;
@@ -766,12 +404,6 @@ export const CharacterStylePickerModal: React.FC<{
   onToggleCharactersHidden: () => void;
   hasClassifiedCharactersInClip: boolean;
   onClearCharactersFromClip: () => Promise<void>;
-  selectedEmojiStyle: EmojiDisplayStyleId;
-  onSelectEmojiStyle: (styleId: EmojiDisplayStyleId) => void;
-  emojisHidden: boolean;
-  onToggleEmojisHidden: () => void;
-  hasClassifiedEmojisInClip: boolean;
-  onClearEmojisFromClip: () => Promise<void>;
   sampleCharacter?: MediaCharacter | null;
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }> = ({
@@ -783,26 +415,16 @@ export const CharacterStylePickerModal: React.FC<{
   onToggleCharactersHidden,
   hasClassifiedCharactersInClip,
   onClearCharactersFromClip,
-  selectedEmojiStyle,
-  onSelectEmojiStyle,
-  emojisHidden,
-  onToggleEmojisHidden,
-  hasClassifiedEmojisInClip,
-  onClearEmojisFromClip,
   sampleCharacter,
   playerTheme = "classic"
 }) => {
   const [confirmClearClip, setConfirmClearClip] = useState(false);
   const [isClearingClip, setIsClearingClip] = useState(false);
-  const [confirmClearEmojis, setConfirmClearEmojis] = useState(false);
-  const [isClearingEmojis, setIsClearingEmojis] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setConfirmClearClip(false);
       setIsClearingClip(false);
-      setConfirmClearEmojis(false);
-      setIsClearingEmojis(false);
     }
   }, [isOpen]);
 
@@ -813,8 +435,7 @@ export const CharacterStylePickerModal: React.FC<{
 
   const previewName = sampleCharacter?.name || "ماركوس";
   const previewAvatar = sampleCharacter?.avatarUrl || "";
-  const previewEmoji = "🤨";
-  const sampleText = "Wirklich? Das glaube ich nicht!";
+  const sampleText = "Guten Morgen! Wie geht es Ihnen heute?";
 
   const renderAvatarThumb = (shapeClass: string) =>
     previewAvatar ? (
@@ -855,24 +476,6 @@ export const CharacterStylePickerModal: React.FC<{
     );
   };
 
-  const renderEmojiMiniPreview = (eid: EmojiDisplayStyleId) => (
-    <div className="flex items-center gap-2.5 min-h-[48px]" dir="rtl">
-      <MergedAvatarEmojiUnit
-        avatarUrl={previewAvatar}
-        name={previewName}
-        emoji={previewEmoji}
-        emojiStyleId={eid}
-        isSkyTheme={isSkyTheme}
-        isCurrent={true}
-        compact={true}
-      />
-      <div className="min-w-0 flex-1 text-right">
-        <div className="text-[10.5px] font-bold text-[#7DD3FC] truncate">{previewName}</div>
-        <div className="text-[10.5px] text-slate-300 truncate">Wirklich?</div>
-      </div>
-    </div>
-  );
-
   const handleConfirmClear = async () => {
     setIsClearingClip(true);
     try {
@@ -883,29 +486,17 @@ export const CharacterStylePickerModal: React.FC<{
     }
   };
 
-  const handleConfirmClearEmojis = async () => {
-    setIsClearingEmojis(true);
-    try {
-      await onClearEmojisFromClip();
-      setConfirmClearEmojis(false);
-    } finally {
-      setIsClearingEmojis(false);
-    }
-  };
-
-  const isBusy = isClearingClip || isClearingEmojis;
-
   return (
     <div
       className="fixed inset-0 z-[85] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
       onClick={() => {
-        if (!isBusy) onClose();
+        if (!isClearingClip) onClose();
       }}
     >
       <div
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
-        className={`rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] text-slate-100 animate-scaleUp ${
+        className={`rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] text-slate-100 animate-scaleUp ${
           isSkyTheme
             ? isSkyMinimal
               ? "bg-[#121316] border border-white/[0.08]"
@@ -935,10 +526,10 @@ export const CharacterStylePickerModal: React.FC<{
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                مظهر الشخصيات ودمج الإيموجي
+                مظهر وإظهار الشخصيات في المقطع
               </h2>
               <p className="text-[11px] text-slate-400 truncate">
-                الصورة والإيموجي في عنصر واحد مدمج بدون تشتيت منطقة الجمل (10 أفكار مؤقتة).
+                اختر بين الشكلين أو أطفئ الشخصيات من هذا المقطع.
               </p>
             </div>
           </div>
@@ -946,7 +537,7 @@ export const CharacterStylePickerModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            disabled={isBusy}
+            disabled={isClearingClip}
             className={`p-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 ${
               isSkyTheme
                 ? "text-slate-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1]"
@@ -959,8 +550,8 @@ export const CharacterStylePickerModal: React.FC<{
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 custom-scrollbar">
-          {/* 1. Two Character Display Shapes */}
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 custom-scrollbar">
+          {/* 1. Two Display Shapes */}
           <div className="space-y-2">
             <p className="text-xs font-bold text-slate-300">شكل عرض الشخصيات:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1033,222 +624,50 @@ export const CharacterStylePickerModal: React.FC<{
             </div>
           </div>
 
-          {/* 2. 10 Merged [Avatar + Emoji] Single-Unit Designs */}
-          <div className="space-y-2 pt-1 border-t border-white/[0.07]">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Smile className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                <span>أشكال دمج الصورة والإيموجي (10 أفكار مؤقتة):</span>
-              </p>
-              <span className="text-[10.5px] text-slate-400">عنصر واحد مدمج بدون تداخل</span>
-            </div>
+          {/* 2. Hide / Turn Off Characters in This Clip */}
+          <div
+            className={`rounded-2xl p-3 border space-y-2 ${
+              charactersHidden
+                ? "bg-amber-500/10 border-amber-500/40"
+                : isSkyTheme
+                ? "bg-white/[0.03] border-white/[0.07]"
+                : "bg-slate-950/70 border-slate-800"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                  {charactersHidden ? (
+                    <EyeOff className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Eye className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+                  )}
+                  <span>إطفاء عرض الشخصيات في هذا المقطع</span>
+                </p>
+                <p className="text-[10.5px] text-slate-400 mt-0.5">
+                  {charactersHidden
+                    ? "الشخصيات مخفية حالياً في هذا المقطع (بدون حذف التصنيف)."
+                    : "يخفي صور وأسماء الشخصيات من الجمل والشاشة دون حذفها."}
+                </p>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {EMOJI_DISPLAY_STYLES.map((emMeta) => {
-                const isSelected = !emojisHidden && selectedEmojiStyle === emMeta.id;
-                return (
-                  <button
-                    key={emMeta.id}
-                    type="button"
-                    onClick={() => {
-                      if (emojisHidden) {
-                        onToggleEmojisHidden();
-                      }
-                      onSelectEmojiStyle(emMeta.id);
-                    }}
-                    className={`text-right rounded-2xl p-2.5 border transition-all cursor-pointer flex flex-col gap-2 ${
-                      isSelected
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2] ring-1 ring-[#5EC6F2]/40"
-                          : "bg-indigo-600/20 border-indigo-400 ring-1 ring-indigo-400/40"
-                        : isSkyTheme
-                        ? "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.07]"
-                        : "bg-slate-950/70 hover:bg-slate-800/70 border-slate-800"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 w-full">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`w-5.5 h-5.5 rounded-lg text-[10.5px] font-black flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? isSkyTheme
-                                ? "bg-[#5EC6F2] text-[#0E171D]"
-                                : "bg-indigo-500 text-white"
-                              : "bg-white/[0.08] text-slate-300"
-                          }`}
-                        >
-                          {emMeta.num}
-                        </span>
-                        <span className="text-[11.5px] font-bold text-white truncate">
-                          {emMeta.title}
-                        </span>
-                      </div>
-                      {isSelected && (
-                        <span
-                          className={`w-4.5 h-4.5 rounded-full flex items-center justify-center shrink-0 ${
-                            isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-indigo-500 text-white"
-                          }`}
-                        >
-                          <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      className={`w-full rounded-xl px-2.5 py-2 border ${
-                        isSkyTheme
-                          ? "bg-[#121419] border-white/[0.06]"
-                          : "bg-slate-900 border-slate-800"
-                      }`}
-                    >
-                      {renderEmojiMiniPreview(emMeta.id)}
-                    </div>
-
-                    <p className="text-[10px] text-slate-400 leading-snug">
-                      {emMeta.subtitle}
-                    </p>
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={onToggleCharactersHidden}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 ${
+                  charactersHidden
+                    ? isSkyTheme
+                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                      : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                    : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40"
+                }`}
+              >
+                {charactersHidden ? "تشغيل الشخصيات" : "إطفاء الآن"}
+              </button>
             </div>
           </div>
 
-          {/* 3. Hide / Turn Off Characters & Emojis in This Clip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div
-              className={`rounded-2xl p-3 border space-y-2 ${
-                charactersHidden
-                  ? "bg-amber-500/10 border-amber-500/40"
-                  : isSkyTheme
-                  ? "bg-white/[0.03] border-white/[0.07]"
-                  : "bg-slate-950/70 border-slate-800"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                    {charactersHidden ? (
-                      <EyeOff className="w-4 h-4 text-amber-400 shrink-0" />
-                    ) : (
-                      <Eye className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                    )}
-                    <span>إطفاء الشخصيات</span>
-                  </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {charactersHidden ? "الشخصيات مخفية في هذا المقطع." : "يخفي صور وأسماء الشخصيات دون حذفها."}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onToggleCharactersHidden}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
-                    charactersHidden
-                      ? isSkyTheme
-                        ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
-                        : "bg-indigo-600 hover:bg-indigo-500 text-white"
-                      : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40"
-                  }`}
-                >
-                  {charactersHidden ? "تشغيل" : "إطفاء"}
-                </button>
-              </div>
-            </div>
-
-            <div
-              className={`rounded-2xl p-3 border space-y-2 ${
-                emojisHidden
-                  ? "bg-amber-500/10 border-amber-500/40"
-                  : isSkyTheme
-                  ? "bg-white/[0.03] border-white/[0.07]"
-                  : "bg-slate-950/70 border-slate-800"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                    {emojisHidden ? (
-                      <EyeOff className="w-4 h-4 text-amber-400 shrink-0" />
-                    ) : (
-                      <Smile className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                    )}
-                    <span>إطفاء الإيموجي</span>
-                  </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {emojisHidden ? "الإيموجي مخفي مؤقتاً في هذا المقطع." : "يخفي الإيموجي المدمج دون حذفه."}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onToggleEmojisHidden}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
-                    emojisHidden
-                      ? isSkyTheme
-                        ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
-                        : "bg-indigo-600 hover:bg-indigo-500 text-white"
-                      : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40"
-                  }`}
-                >
-                  {emojisHidden ? "تشغيل" : "إطفاء"}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Permanently Clear Emojis / Characters from This Clip */}
-          {hasClassifiedEmojisInClip && (
-            <div
-              className={`rounded-2xl p-3 border space-y-2 ${
-                isSkyTheme
-                  ? "bg-rose-500/[0.05] border-rose-500/25"
-                  : "bg-rose-950/20 border-rose-500/30"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
-                    <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>إلغاء الإيموجي من هذا المقطع نهائياً</span>
-                  </p>
-                  <p className="text-[10.5px] text-slate-400 mt-0.5">
-                    يزيل الإيموجي فقط مع بقاء الشخصيات المصنّفة كما هي.
-                  </p>
-                </div>
-
-                {!confirmClearEmojis ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearEmojis(true)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/40 cursor-pointer shrink-0"
-                  >
-                    حذف الإيموجي
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={isClearingEmojis}
-                      onClick={handleConfirmClearEmojis}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"
-                    >
-                      {isClearingEmojis && <Loader2 className="w-3 h-3 animate-spin" />}
-                      <span>تأكيد الحذف</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isClearingEmojis}
-                      onClick={() => setConfirmClearEmojis(false)}
-                      className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                    >
-                      تراجع
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
+          {/* 3. Permanently Clear Characters from This Clip */}
           {hasClassifiedCharactersInClip && (
             <div
               className={`rounded-2xl p-3 border space-y-2 ${
@@ -1264,7 +683,7 @@ export const CharacterStylePickerModal: React.FC<{
                     <span>إلغاء الشخصيات من هذا المقطع نهائياً</span>
                   </p>
                   <p className="text-[10.5px] text-slate-400 mt-0.5">
-                    يزيل ربط الشخصيات والإيموجي عن جميع جمل هذا المقطع (دون حذف الشخصيات من المكتبة).
+                    يزيل ربط الشخصيات عن جميع جمل هذا المقطع (دون حذف الشخصيات من المكتبة).
                   </p>
                 </div>
 
@@ -1315,7 +734,7 @@ export const CharacterStylePickerModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            disabled={isBusy}
+            disabled={isClearingClip}
             className={`px-5 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
               isSkyTheme
                 ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
