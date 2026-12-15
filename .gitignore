@@ -1,0 +1,12 @@
+node_modules
+dist
+dev-dist
+.env
+db.json
+tts_cache
+piper_bin
+piper_models
+active_sessions.json
+shared_decks.json
+direct_shares.json
+.local_https_cert.json

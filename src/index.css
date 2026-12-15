@@ -1,0 +1,969 @@
+@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800;900&family=Amiri:ital,wght@0,400;0,700;1,400;1,700&family=Cairo:wght@400;500;600;700;800;900&family=Fira+Code:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Readex+Pro:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Cairo", "Alexandria", "Tajawal", "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Alexandria", "Cairo", "Inter", sans-serif;
+
+  /* Cognitive Flow Theme Colors */
+  --color-primary: #004ac6;
+  --color-primary-container: #2563eb;
+  --color-on-primary: #ffffff;
+  --color-surface: #e9f2ff;
+  --color-surface-bright: #edf4fe;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #d9e8ff;
+  --color-surface-container: #c6ddff;
+  --color-surface-container-high: #b1d0fe;
+  --color-surface-container-highest: #9ebefc;
+  --color-on-surface: #081628;
+  --color-on-surface-variant: #344256;
+  --color-inverse-surface: #112239;
+  --color-inverse-on-surface: #e5efff;
+  --color-outline: #627289;
+  --color-outline-variant: #a9bedb;
+  --color-secondary-container: #cfdef1;
+  --color-on-secondary-container: #3a4b61;
+  
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  /* Custom Radii for the Tactile Feel */
+  --radius-sm: 0.25rem;
+  --radius-DEFAULT: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-full: 9999px;
+}
+
+:root {
+  --app-vh: 1vh;
+  --app-height: 100vh;
+  --app-offset-top: 0px;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --app-vh: 1dvh;
+    --app-height: 100dvh;
+  }
+}
+
+html {
+  font-size: 14px;
+  -webkit-touch-callout: default;
+  color-scheme: light;
+  overscroll-behavior-y: contain;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  max-height: var(--app-height, 100dvh);
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  html {
+    font-size: 15px;
+  }
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  -webkit-touch-callout: default;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+.shadow-elevation-1 {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+}
+
+.shadow-elevation-3 {
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.05), 0 2px 6px -1px rgba(0, 0, 0, 0.02);
+}
+
+/* 3D Flip Card animations */
+.flip-card {
+  perspective: 1000px;
+}
+
+.flip-card-inner {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-style: preserve-3d;
+}
+
+.flip-card.flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-front, .flip-card-back {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+}
+
+/* Scrollbar styles - Ultra-thin and subtle */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 3.5px;
+  height: 3.5px;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* YouTube-like Fullscreen Gesture Animations - Ultra Snappy */
+@keyframes yt-pop-fade {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  20% {
+    opacity: 0.98;
+    transform: scale(1.08);
+  }
+  55% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.animate-yt-pop {
+  animation: yt-pop-fade 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes yt-side-ripple {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  60% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.animate-yt-side {
+  animation: yt-side-ripple 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Night Mode Overrides for Review Session - Slate / Steel Blue Theme (VS Code Dark+ inspired) */
+.review-night-mode {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+  --color-surface: #0f172a;
+  --color-surface-bright: #0f172a;
+  --color-surface-container-lowest: #1e293b;
+  --color-surface-container-low: #182232;
+  --color-surface-container: #1e293b;
+  --color-surface-container-high: #283548;
+  --color-surface-container-highest: #334155;
+  --color-on-surface: #ffffff;
+  --color-on-surface-variant: #f8fafc;
+}
+
+/* 1. Canvas / Main Page Background */
+.review-night-mode .bg-surface-bright,
+.review-night-mode .bg-surface,
+.review-night-mode.bg-slate-950,
+.review-night-mode {
+  background-color: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* Header & Footer Bars */
+.review-night-mode header,
+.review-night-mode footer,
+.review-night-mode .border-t,
+.review-night-mode .border-b {
+  background-color: #111827 !important;
+  border-color: #1e293b !important;
+  color: #ffffff !important;
+}
+
+.review-night-mode header span,
+.review-night-mode header div,
+.review-night-mode header p {
+  color: #ffffff !important;
+}
+
+/* 2. Elements, Flashcards & Surfaces - Gentle, Eye-Friendly Minimal Shadows */
+.review-night-mode .flip-card-inner,
+.review-night-mode .bg-surface-container-lowest,
+.review-night-mode div.bg-white,
+.review-night-mode .bg-surface-container {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+}
+
+.review-night-mode .flip-card-front,
+.review-night-mode .flip-card-back,
+.review-night-mode .bg-slate-100,
+.review-night-mode .bg-slate-50 {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.review-night-mode .bg-slate-200 {
+  background-color: #334155 !important;
+}
+
+/* Secondary Containers & Inner Card Elements - Transparent inside flip cards to match card background */
+.review-night-mode .flip-card .bg-slate-50,
+.review-night-mode .flip-card .bg-slate-100,
+.review-night-mode .flip-card-front div:not(.preserve-bg),
+.review-night-mode .flip-card-back div:not(.preserve-bg) {
+  background-color: transparent !important;
+  color: #ffffff !important;
+  border-color: #2e3d52 !important;
+}
+
+/* Results & Statistics Modal Night Mode Specifics */
+.review-night-mode .review-results-modal {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+.review-night-mode .review-results-modal .stat-box-blue {
+  background-color: rgba(30, 58, 138, 0.35) !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  color: #93c5fd !important;
+}
+
+.review-night-mode .review-results-modal .stat-box-green {
+  background-color: rgba(6, 78, 59, 0.35) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  color: #6ee7b7 !important;
+}
+
+.review-night-mode .review-results-modal .stat-box-red {
+  background-color: rgba(127, 29, 29, 0.35) !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+  color: #fca5a5 !important;
+}
+
+.review-night-mode .review-results-modal .stat-box-purple {
+  background-color: rgba(88, 28, 135, 0.35) !important;
+  border-color: rgba(168, 85, 247, 0.4) !important;
+  color: #d8b4fe !important;
+}
+
+/* Action Toolbar Floating Box - Flat & Minimal */
+.review-night-mode .bg-surface-container-low\/60,
+.review-night-mode .bg-surface-container-low\/80,
+.review-night-mode .bg-surface-container-low\/90 {
+  background-color: #131c2a !important;
+  border: none !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* 3. Buttons & Interactive Controls */
+.review-night-mode button.bg-white,
+.review-night-mode button.bg-slate-50,
+.review-night-mode button.bg-slate-100,
+.review-night-mode .grid button {
+  background-color: #252e3f !important;
+  color: #ffffff !important;
+  border-color: #334155 !important;
+}
+
+.review-night-mode button.bg-white:hover,
+.review-night-mode button.bg-slate-50:hover,
+.review-night-mode button.bg-slate-100:hover,
+.review-night-mode .grid button:hover {
+  background-color: #2d3b50 !important;
+  border-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+/* Primary Action Buttons */
+.review-night-mode button.bg-primary,
+.review-night-mode .bg-primary {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+/* 4. Typography & Text Hierarchy */
+/* Main Primary Text & Headings (Pure White for Maximum Sharpness) */
+.review-night-mode .text-slate-900,
+.review-night-mode .text-slate-800,
+.review-night-mode .text-slate-700,
+.review-night-mode .text-gray-900,
+.review-night-mode .text-gray-800,
+.review-night-mode .text-[#0056f6],
+.review-night-mode .text-on-surface,
+.review-night-mode h1,
+.review-night-mode h2,
+.review-night-mode h3,
+.review-night-mode h4,
+.review-night-mode h5,
+.review-night-mode h6,
+.review-night-mode .flip-card-front h2,
+.review-night-mode .flip-card-back h2 {
+  color: #ffffff !important;
+}
+
+/* Secondary & Descriptive Subtext (Soft Silver-Slate #cbd5e1 for Easy Hierarchy & Eye Comfort) */
+.review-night-mode .text-slate-600,
+.review-night-mode .text-slate-500,
+.review-night-mode .text-slate-400,
+.review-night-mode .text-slate-300,
+.review-night-mode .text-gray-600,
+.review-night-mode .text-gray-500,
+.review-night-mode .text-gray-400,
+.review-night-mode .text-blue-950,
+.review-night-mode .text-blue-900,
+.review-night-mode .text-blue-800,
+.review-night-mode .text-on-surface-variant {
+  color: #cbd5e1 !important;
+}
+
+/* Borders Across Elements */
+.review-night-mode .border-slate-100,
+.review-night-mode .border-slate-200,
+.review-night-mode .border-slate-300,
+.review-night-mode .border-outline-variant\/15,
+.review-night-mode .border-outline-variant\/40 {
+  border-color: #2a3a50 !important;
+}
+
+/* Inputs & Textareas */
+.review-night-mode input,
+.review-night-mode textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+.review-night-mode input::placeholder,
+.review-night-mode textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* 5. Badges, Tags & Status Indicators (Muted WCAG AA) */
+/* Primary / Info Badges */
+.review-night-mode .bg-primary\/5,
+.review-night-mode .bg-primary\/10,
+.review-night-mode .bg-blue-50,
+.review-night-mode .bg-indigo-50 {
+  background-color: #1e3a8a !important;
+  color: #93c5fd !important;
+  border-color: #2563eb !important;
+}
+
+/* Green / Success Badges */
+.review-night-mode .bg-emerald-50,
+.review-night-mode .bg-green-50,
+.review-night-mode .bg-emerald-500\/10 {
+  background-color: #064e3b !important;
+  color: #6ee7b7 !important;
+  border-color: #059669 !important;
+}
+
+/* Yellow / Warning Badges */
+.review-night-mode .bg-amber-50,
+.review-night-mode .bg-yellow-50,
+.review-night-mode .bg-amber-500\/10 {
+  background-color: #78350f !important;
+  color: #fcd34d !important;
+  border-color: #b45309 !important;
+}
+
+/* Red / Danger Badges */
+.review-night-mode .bg-red-50,
+.review-night-mode .bg-rose-50,
+.review-night-mode .bg-red-500\/10 {
+  background-color: #7f1d1d !important;
+  color: #fca5a5 !important;
+  border-color: #b91c1c !important;
+}
+
+/* Purple / Plural Badges & Buttons */
+.review-night-mode .bg-purple-50 {
+  background-color: #3b0764 !important;
+  color: #e9d5ff !important;
+  border-color: #7e22ce !important;
+}
+
+.review-night-mode .text-purple-900,
+.review-night-mode .text-purple-800,
+.review-night-mode .text-purple-700 {
+  color: #d8b4fe !important;
+}
+
+.review-night-mode button.bg-purple-50 {
+  background-color: #3b0764 !important;
+  color: #e9d5ff !important;
+  border-color: #7e22ce !important;
+}
+
+.review-night-mode button.bg-purple-50:hover {
+  background-color: #581c87 !important;
+  color: #ffffff !important;
+}
+
+/* Volume Buttons in Night Mode */
+.review-night-mode button.bg-white\/90,
+.review-night-mode button.bg-white\/95 {
+  background-color: #252e3f !important;
+  color: #60a5fa !important;
+  border-color: #334155 !important;
+}
+
+.review-night-mode button.bg-primary\/10 {
+  background-color: rgba(37, 99, 235, 0.25) !important;
+  color: #60a5fa !important;
+  border-color: rgba(37, 99, 235, 0.35) !important;
+}
+
+/* Surface Container Buttons & Cards in Night Mode */
+.review-night-mode .bg-surface-container {
+  background-color: #1e293b !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+.review-night-mode button.bg-surface-container:hover {
+  background-color: #334155 !important;
+  color: #ffffff !important;
+}
+
+.review-night-mode button.bg-red-50 {
+  background-color: #450a0a !important;
+  color: #fca5a5 !important;
+  border-color: #991b1b !important;
+}
+
+.review-night-mode button.bg-red-50:hover {
+  background-color: #7f1d1d !important;
+  color: #ffffff !important;
+}
+
+/* Selected / Matched Items in Grid */
+.review-night-mode .grid button.bg-primary\/10,
+.review-night-mode .grid button.border-primary {
+  background-color: #1e3a8a !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+}
+
+/* AI Preview Flip Cards */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+.my-flip-card-flipped {
+  transform: rotateY(180deg);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Ultra light mode performance overrides */
+.ultra-light-mode,
+.ultra-light-mode * {
+  transition: none !important;
+  animation: none !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+
+/* Thin Elegant Table Scrollbar */
+.table-scrollbar-thin::-webkit-scrollbar {
+  height: 4px;
+}
+.table-scrollbar-thin::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: 9999px;
+}
+.table-scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.5);
+  border-radius: 9999px;
+}
+.table-scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.85);
+}
+
+.table-scrollbar-light::-webkit-scrollbar {
+  height: 4px;
+}
+.table-scrollbar-light::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.6);
+  border-radius: 9999px;
+}
+.table-scrollbar-light::-webkit-scrollbar-thumb {
+  background: rgba(59, 130, 246, 0.4);
+  border-radius: 9999px;
+}
+.table-scrollbar-light::-webkit-scrollbar-thumb:hover {
+  background: rgba(59, 130, 246, 0.8);
+}
+
+/* ========================================================================= */
+/* REALISTIC PAPER SHEET STYLING FOR "الكتابات" (WRITINGS / NOTES) */
+/* ========================================================================= */
+
+.paper-sheet-container {
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.08), 0 20px 40px -15px rgba(0, 0, 0, 0.05), 0 0 1px 1px rgba(0, 0, 0, 0.04);
+  transition: all 0.25s ease-in-out;
+}
+
+/* Base paper styles on container */
+.paper-style-plain {
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+.paper-style-ruled {
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+.paper-style-grid {
+  background-color: #ffffff;
+  color: #1e293b;
+}
+
+.paper-style-ivory {
+  background-color: #faf6ee;
+  color: #2c2523;
+}
+
+.paper-style-legal {
+  background-color: #fefce8;
+  color: #1c1917;
+  border-right: 3px double #f87171;
+}
+
+.paper-style-dark {
+  background-color: #182234;
+  color: #f1f5f9;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 1px 1px rgba(255, 255, 255, 0.08);
+}
+
+/* ========================================================================= */
+/* EXACT RULED LINES ALIGNED TO TEXT BASELINE (ملاصق للخط لجميع السطور واللغات) */
+/* ========================================================================= */
+
+:root {
+  --paper-line-height: 40px;
+  --paper-baseline-pos: 25px;
+  --paper-line-thickness: 1.5px;
+}
+
+.paper-font-tajawal {
+  --paper-font: 'Tajawal', system-ui, sans-serif;
+  --paper-baseline-pos: 25px;
+}
+
+.paper-font-cairo {
+  --paper-font: 'Cairo', system-ui, sans-serif;
+  --paper-baseline-pos: 26.5px;
+}
+
+.paper-font-inter {
+  --paper-font: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --paper-baseline-pos: 25px;
+}
+
+.paper-font-amiri {
+  --paper-font: 'Amiri', serif;
+  --paper-baseline-pos: 25.5px;
+}
+
+.paper-style-ruled .paper-content-area {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--paper-baseline-pos, 25px),
+    #cbd5e1 var(--paper-baseline-pos, 25px),
+    #cbd5e1 calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent var(--paper-line-height, 40px)
+  );
+  background-size: 100% var(--paper-line-height, 40px);
+  background-repeat: repeat-y;
+}
+
+.paper-style-legal .paper-content-area {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--paper-baseline-pos, 25px),
+    rgba(147, 197, 253, 0.7) var(--paper-baseline-pos, 25px),
+    rgba(147, 197, 253, 0.7) calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent var(--paper-line-height, 40px)
+  );
+  background-size: 100% var(--paper-line-height, 40px);
+  background-repeat: repeat-y;
+}
+
+.paper-style-ivory .paper-content-area {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--paper-baseline-pos, 25px),
+    rgba(202, 185, 165, 0.6) var(--paper-baseline-pos, 25px),
+    rgba(202, 185, 165, 0.6) calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent var(--paper-line-height, 40px)
+  );
+  background-size: 100% var(--paper-line-height, 40px);
+  background-repeat: repeat-y;
+}
+
+.paper-style-dark .paper-content-area {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent var(--paper-baseline-pos, 25px),
+    rgba(71, 85, 105, 0.65) var(--paper-baseline-pos, 25px),
+    rgba(71, 85, 105, 0.65) calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent calc(var(--paper-baseline-pos, 25px) + var(--paper-line-thickness, 1.5px)),
+    transparent var(--paper-line-height, 40px)
+  );
+  background-size: 100% var(--paper-line-height, 40px);
+  background-repeat: repeat-y;
+}
+
+.paper-style-grid .paper-content-area {
+  background-image: 
+    linear-gradient(to right, rgba(203, 213, 225, 0.6) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(203, 213, 225, 0.6) 1px, transparent 1px);
+  background-size: var(--paper-line-height, 40px) var(--paper-line-height, 40px);
+  background-position: 0 var(--paper-baseline-pos, 25px);
+}
+
+/* Rich text editor content styling */
+.paper-content-area {
+  min-height: 600px;
+  outline: none;
+  font-family: var(--paper-font, 'Tajawal', 'Inter', 'Cairo', system-ui, sans-serif);
+  font-size: 18px;
+  line-height: var(--paper-line-height, 40px);
+  padding: 0 4px;
+}
+
+/* Disable native browser spellcheck red squiggly / zigzag / triangular underlines */
+.paper-content-area::spelling-error,
+.paper-content-area::grammar-error,
+.paper-content-area *::spelling-error,
+.paper-content-area *::grammar-error,
+::spelling-error,
+::grammar-error {
+  text-decoration: none !important;
+  color: inherit !important;
+}
+
+/* Ensure every line, paragraph, and div in the editor matches the 40px line grid */
+.paper-content-area,
+.paper-content-area p,
+.paper-content-area div,
+.paper-content-area li {
+  line-height: var(--paper-line-height, 40px) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: var(--paper-line-height, 40px);
+}
+
+.paper-content-area:empty:before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+  display: block;
+  line-height: 40px !important;
+  height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.paper-content-area h1 {
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 80px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.paper-content-area h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.paper-content-area h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.paper-content-area ul,
+.paper-content-area ol {
+  margin: 0 !important;
+  padding-inline-start: 1.5rem !important;
+}
+
+.paper-content-area li {
+  line-height: 40px !important;
+  margin: 0 !important;
+}
+
+.paper-content-area blockquote {
+  border-inline-start: 4px solid #3b82f6;
+  padding-inline-start: 0.75rem;
+  margin: 0 !important;
+  line-height: 40px !important;
+  font-style: italic;
+}
+
+.paper-content-area pre {
+  background-color: rgba(15, 23, 42, 0.06);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0 !important;
+  overflow-x: auto;
+  font-family: "Fira Code", monospace;
+  font-size: 0.9em;
+  line-height: 1.5 !important;
+}
+
+.paper-style-dark .paper-content-area pre {
+  background-color: rgba(15, 23, 42, 0.6);
+  color: #38bdf8;
+}
+
+.paper-content-area code {
+  background-color: rgba(15, 23, 42, 0.06);
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  font-family: "Fira Code", monospace;
+  font-size: 0.9em;
+}
+
+.paper-style-dark .paper-content-area code {
+  background-color: rgba(15, 23, 42, 0.5);
+  color: #38bdf8;
+}
+
+.paper-content-area hr {
+  border: 0;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.4);
+  margin: 0 !important;
+}
+
+.paper-content-area table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+}
+
+.paper-content-area table th,
+.paper-content-area table td {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+  line-height: 36px;
+}
+
+.paper-content-area table th {
+  background-color: rgba(148, 163, 184, 0.1);
+  font-weight: 700;
+}
+
+/* Interactive To-Do check items inside paper */
+.paper-content-area .paper-todo-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 40px;
+  line-height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  user-select: text;
+}
+
+.paper-content-area .paper-todo-item input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: #2563eb;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.paper-content-area .paper-todo-item.checked {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* ========================================================================= */
+/* AI PROOFREADING ERROR HIGHLIGHTS (Subtle background + underline without shifting baseline) */
+/* ========================================================================= */
+
+.ai-proofread-error {
+  position: relative;
+  display: inline !important;
+  line-height: inherit !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  vertical-align: baseline !important;
+  padding: 0 2px !important;
+  margin: 0 !important;
+  cursor: pointer;
+  border-radius: 3px;
+  background-color: rgba(244, 63, 94, 0.15);
+  border-bottom: 2px dashed #f43f5e;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  user-select: text;
+}
+
+.ai-proofread-error:hover,
+.ai-proofread-error.active-hover {
+  background-color: rgba(244, 63, 94, 0.28);
+  border-bottom-color: #e11d48;
+}
+
+.ai-proofread-error.ai-type-grammar {
+  background-color: rgba(59, 130, 246, 0.14);
+  border-bottom: 2px solid #3b82f6;
+}
+.ai-proofread-error.ai-type-grammar:hover,
+.ai-proofread-error.ai-type-grammar.active-hover {
+  background-color: rgba(59, 130, 246, 0.26);
+  border-bottom-color: #2563eb;
+}
+
+.ai-proofread-error.ai-type-spelling {
+  background-color: rgba(239, 68, 68, 0.15);
+  border-bottom: 2px dashed #ef4444;
+}
+.ai-proofread-error.ai-type-spelling:hover,
+.ai-proofread-error.ai-type-spelling.active-hover {
+  background-color: rgba(239, 68, 68, 0.28);
+  border-bottom-color: #dc2626;
+}
+
+.ai-proofread-error.ai-type-word-choice {
+  background-color: rgba(168, 85, 247, 0.14);
+  border-bottom: 2px dotted #a855f7;
+}
+.ai-proofread-error.ai-type-word-choice:hover,
+.ai-proofread-error.ai-type-word-choice.active-hover {
+  background-color: rgba(168, 85, 247, 0.26);
+  border-bottom-color: #9333ea;
+}
+
+/* ========================================================================= */
+/* AI MISSING WORD CARET (علامة إقحام للكلمات المفقودة بين الكلمات بدون تظليل الجملة) */
+/* ========================================================================= */
+
+.ai-proofread-missing-caret {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  vertical-align: baseline !important;
+  margin: 0 4px !important;
+  padding: 0 5px !important;
+  height: 20px;
+  border-radius: 4px;
+  background-color: #ede9fe;
+  color: #7c3aed;
+  border: 1.5px dashed #8b5cf6;
+  font-family: system-ui, -apple-system, sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(124, 58, 237, 0.18);
+}
+
+.ai-proofread-missing-caret:hover,
+.ai-proofread-missing-caret.active-hover {
+  background-color: #ddd6fe;
+  color: #6d28d9;
+  border-color: #6d28d9;
+  transform: scale(1.15);
+  box-shadow: 0 2px 6px rgba(109, 40, 217, 0.28);
+}
+
