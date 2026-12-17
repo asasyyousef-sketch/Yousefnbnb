@@ -802,8 +802,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [landscapeRotationAngle, setLandscapeRotationAngle] = useState<number>(90);
   const [viewportDimensions, setViewportDimensions] = useState<{ width: number; height: number }>(() => {
     if (typeof window !== "undefined") {
-      const w = window.visualViewport?.width || window.innerWidth || 1280;
-      const h = window.visualViewport?.height || window.innerHeight || 720;
+      const w = window.innerWidth || 1280;
+      const h = window.innerHeight || 720;
       return { width: Math.round(w), height: Math.round(h) };
     }
     return { width: 1280, height: 720 };
@@ -811,11 +811,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const playerSectionRef = useRef<HTMLElement>(null);
   const fullscreenControlsTimeoutRef = useRef<number | null>(null);
 
-  // Track viewport dimensions and orientation continuously for mandatory landscape
+  // Track layout viewport dimensions and orientation for split view (ignoring software keyboard visualViewport resize)
   const updateViewportDimensions = useCallback(() => {
     if (typeof window !== "undefined") {
-      const w = window.visualViewport?.width || window.innerWidth || (playerSectionRef.current ? playerSectionRef.current.clientWidth : 1280);
-      const h = window.visualViewport?.height || window.innerHeight || (playerSectionRef.current ? playerSectionRef.current.clientHeight : 720);
+      const w = window.innerWidth || (playerSectionRef.current ? playerSectionRef.current.clientWidth : 1280);
+      const h = window.innerHeight || (playerSectionRef.current ? playerSectionRef.current.clientHeight : 720);
       setViewportDimensions({
         width: Math.round(w),
         height: Math.round(h)
@@ -828,17 +828,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     window.addEventListener("resize", updateViewportDimensions);
     window.addEventListener("orientationchange", updateViewportDimensions);
     document.addEventListener("fullscreenchange", updateViewportDimensions);
-    const vv = window.visualViewport;
-    if (vv) {
-      vv.addEventListener("resize", updateViewportDimensions);
-    }
     return () => {
       window.removeEventListener("resize", updateViewportDimensions);
       window.removeEventListener("orientationchange", updateViewportDimensions);
       document.removeEventListener("fullscreenchange", updateViewportDimensions);
-      if (vv) {
-        vv.removeEventListener("resize", updateViewportDimensions);
-      }
     };
   }, [updateViewportDimensions]);
 
