@@ -511,6 +511,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     thumbnailUrl: mediaInfo.thumbnailUrl,
     uploadedAt: mediaInfo.uploadedAt || new Date().toISOString(),
     subtitles: mediaInfo.subtitles || [],
+    primaryTrackId: mediaInfo.primaryTrackId,
+    secondaryTrackId: mediaInfo.secondaryTrackId,
+    showDualSubtitles: mediaInfo.showDualSubtitles,
     bookContext: mediaInfo.bookContext
   });
 
@@ -519,9 +522,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   );
   const initialPendingBookSourceRef = useRef<Partial<MediaFile> | null>(pendingBookMedia || null);
 
-  const [files, setFiles] = useState<MediaFile[]>(() =>
-    initialPendingBookFileRef.current ? [initialPendingBookFileRef.current] : []
-  );
+  const [files, setFiles] = useState<MediaFile[]>([]);
   const [loading, setLoading] = useState<boolean>(!initialPendingBookFileRef.current);
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -1195,13 +1196,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     showDual?: boolean
   ) => {
     try {
+      const isBookMedia = Boolean(
+        currentFileRef.current?.bookContext || fileId.startsWith("book-media-")
+      );
       await apiFetch(`/api/media/${encodeURIComponent(fileId)}/subtitle-preferences`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           primaryTrackId: primaryId,
           secondaryTrackId: secondaryId,
-          showDualSubtitles: showDual !== undefined ? showDual : showDualSubtitles
+          showDualSubtitles: showDual !== undefined ? showDual : showDualSubtitles,
+          isBookMedia
         })
       });
     } catch (e) {
@@ -2022,21 +2027,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             (activeCur.url && f.url === activeCur.url) ||
             (activeCur.originalName && f.originalName === activeCur.originalName)
         );
-        if (updatedCurrent) {
-          const mergedCurrent: MediaFile = {
+        setFiles(loadedFiles);
+        if (updatedCurrent && !isBookTrack) {
+          setCurrentFile({
             ...updatedCurrent,
-            bookContext: activeCur.bookContext || updatedCurrent.bookContext,
             subtitles:
               updatedCurrent.subtitles && updatedCurrent.subtitles.length > 0
                 ? updatedCurrent.subtitles
                 : activeCur.subtitles
-          };
-          setFiles(loadedFiles);
-          setCurrentFile(mergedCurrent);
-        } else if (isBookTrack) {
-          setFiles([activeCur, ...loadedFiles.filter((f) => f.id !== activeCur.id)]);
-        } else {
-          setFiles(loadedFiles);
+          });
+        } else if (!isBookTrack) {
           setCurrentFile(null);
           setIsPlaying(false);
         }
@@ -2093,10 +2093,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (file) {
       setIsPlayerOpen(true);
       setIsImmersiveMode(true);
-      try {
-        localStorage.setItem("media_player_last_played_file_id", file.id);
-      } catch (e) {
-        console.error("Failed to save last played file:", e);
+      if (!file.bookContext && !file.id.startsWith("book-media-")) {
+        try {
+          localStorage.setItem("media_player_last_played_file_id", file.id);
+        } catch (e) {
+          console.error("Failed to save last played file:", e);
+        }
       }
     } else {
       setIsPlayerOpen(false);
@@ -2147,36 +2149,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     setIsImmersiveMode(false);
   };
 
-  // Play media track from Interactive Digital Books inside Studio Player
+  // Play media track from Interactive Digital Books inside Studio Player (isolated from Audio Library)
   const handlePlayBookMediaInStudio = (mediaInfo: Partial<MediaFile>) => {
     setIsReturningToBooks(false);
     if (mediaInfo.bookContext) {
       setActiveBookContext(mediaInfo.bookContext);
     }
-    // Switch immediately to Media Player tab
     setMediaWorkspaceTab("media");
-
-    const existing = files.find(
-      (f) =>
-        (mediaInfo.id && f.id === mediaInfo.id) ||
-        (mediaInfo.url && f.url === mediaInfo.url) ||
-        (mediaInfo.originalName && f.originalName === mediaInfo.originalName) ||
-        (mediaInfo.title && f.title === mediaInfo.title)
-    );
-
-    if (existing) {
-      const merged: MediaFile = {
-        ...existing,
-        thumbnailUrl: mediaInfo.thumbnailUrl || existing.thumbnailUrl,
-        bookContext: mediaInfo.bookContext || existing.bookContext,
-        subtitles: (mediaInfo.subtitles && mediaInfo.subtitles.length > 0) ? mediaInfo.subtitles : existing.subtitles
-      };
-      handleSelectFile(merged, true);
-    } else {
-      const syntheticFile = buildBookMediaFile(mediaInfo);
-      setFiles((prev) => [syntheticFile, ...prev.filter((f) => f.id !== syntheticFile.id)]);
-      handleSelectFile(syntheticFile, true);
-    }
+    const bookTrack = buildBookMediaFile(mediaInfo);
+    handleSelectFile(bookTrack, true);
   };
 
   // Auto-open book media when launched from standalone Books section in Sidebar
@@ -2784,6 +2765,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     try {
       const fileIdParam = encodeURIComponent(currentFile.id);
+      const isBookMedia = Boolean(currentFile.bookContext || currentFile.id.startsWith("book-media-"));
       const res = await fetch(`/api/media/${fileIdParam}/translate-subtitles`, {
         method: "POST",
         headers: {
@@ -2800,7 +2782,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           customApiKey: savedKey || undefined,
           geminiApiKey: savedKey || undefined,
           userApiKey: savedKey || undefined,
-          cues: (activeTrack.cues && activeTrack.cues.length > 0) ? activeTrack.cues : undefined
+          cues: (activeTrack.cues && activeTrack.cues.length > 0) ? activeTrack.cues : undefined,
+          isBookMedia
         })
       });
 
@@ -2813,14 +2796,33 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       setSuccessMsg(data.message || `تم إنشاء الترجمة العربية بنجاح وتفعيل الترجمة المزدوجة! 🇸🇦⚡`);
 
       if (data.file) {
-        setCurrentFile(data.file);
-        setFiles(prev => {
-          const exists = prev.some(f => f.id === data.file.id || f.id === currentFile.id);
-          if (exists) {
-            return prev.map(f => (f.id === data.file.id || f.id === currentFile.id) ? { ...f, ...data.file } : f);
-          }
-          return [data.file, ...prev];
-        });
+        setCurrentFile((prev) =>
+          prev && (prev.id === currentFile.id || prev.id === data.file.id)
+            ? {
+                ...prev,
+                ...data.file,
+                url: data.file.url || prev.url,
+                type: data.file.type || prev.type,
+                title: data.file.title || prev.title,
+                bookContext: prev.bookContext
+              }
+            : data.file
+        );
+        if (isBookMedia) {
+          syncBookMediaSubtitlesInCache(currentFile.id, data.file.subtitles || [], {
+            primaryTrackId: data.file.primaryTrackId ?? activeTrack?.id,
+            secondaryTrackId: data.file.secondaryTrackId ?? data.track?.id,
+            showDualSubtitles: data.file.showDualSubtitles ?? true
+          });
+        } else {
+          setFiles(prev => {
+            const exists = prev.some(f => f.id === data.file.id || f.id === currentFile.id);
+            if (exists) {
+              return prev.map(f => (f.id === data.file.id || f.id === currentFile.id) ? { ...f, ...data.file } : f);
+            }
+            return [data.file, ...prev];
+          });
+        }
       }
 
       // Automatically set the new translated track as secondary track for dual subtitles!
@@ -3186,6 +3188,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     });
 
     try {
+      const isBookMedia = Boolean(
+        currentFileRef.current?.bookContext || mediaId.startsWith("book-media-")
+      );
       const res = await apiFetch(`/api/media/${encodeURIComponent(mediaId)}/subtitles`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -3195,7 +3200,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           source,
           trackId,
           language: trackLanguage,
-          asPrimary: shouldBePrimary
+          asPrimary: shouldBePrimary,
+          isBookMedia
         })
       });
 
@@ -8788,7 +8794,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               />
             ) : (
               <MediaExplorerView
-                files={files}
+                files={files.filter((f) => !f.bookContext && !f.id.startsWith("book-media-"))}
                 folders={folders}
                 fileFolderMap={fileFolderMap}
                 activeFolderId={activeFolderId}

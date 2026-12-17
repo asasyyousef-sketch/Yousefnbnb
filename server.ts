@@ -618,9 +618,18 @@ async function startServer() {
             const seenIds = new Set<string>();
             const seenFilenames = new Set<string>();
 
-            // Every media item MUST physically exist in MEDIA_DIR on local disk and have unique id & filename
+            // Every media item MUST physically exist in MEDIA_DIR on local disk, not be a book track, and have unique id & filename
             const valid = parsed.filter((item: ServerMediaFile) => {
               if (!item || !item.filename) return false;
+              const isBookEntry =
+                (typeof item.id === "string" && item.id.startsWith("book-media-")) ||
+                (typeof item.url === "string" && item.url.includes("/uploads/books/")) ||
+                Boolean((item as any).isBookMedia) ||
+                (item.size === 0 && typeof item.id === "string" && !item.id.startsWith("media-"));
+              if (isBookEntry) {
+                dirty = true;
+                return false;
+              }
               if (seenIds.has(item.id) || seenFilenames.has(item.filename)) {
                 dirty = true;
                 return false;
@@ -2132,10 +2141,11 @@ async function startServer() {
         });
       }
 
-      if (bookUpdated) {
+      const isBookMediaRequest = rawId.startsWith("book-media-") || Boolean(req.body?.isBookMedia);
+      if (bookUpdated || isBookMediaRequest) {
         return res.json({
           success: true,
-          message: "تم حفظ الترجمة وأرشفتها في الكتاب الرقمي بنجاح!",
+          message: "تم حفظ الترجمة في الكتاب الرقمي بنجاح!",
           track: newTrack,
           file: bookSnapshot || {
             id: rawId,
@@ -2145,7 +2155,7 @@ async function startServer() {
         });
       }
 
-      // 3. Auto-create entry in media_files.json if missing so subtitles are persisted
+      // 3. Auto-create entry in media_files.json only for non-book media files
       const { currentUserId } = getMediaAuthUser(req);
       const autoItem: ServerMediaFile = {
         id: rawId,
@@ -2296,7 +2306,8 @@ async function startServer() {
       try { rawId = decodeURIComponent(rawId); } catch (e) {}
       const cleanId = rawId.replace(/^book-media-/, "");
 
-      const { primaryTrackId, secondaryTrackId, showDualSubtitles } = req.body;
+      const { primaryTrackId, secondaryTrackId, showDualSubtitles, isBookMedia } = req.body;
+      const isBookMediaRequest = rawId.startsWith("book-media-") || Boolean(isBookMedia);
 
       let bookUpdated = false;
       let bookSnapshot: any = null;
@@ -2305,13 +2316,15 @@ async function startServer() {
         for (const b of books) {
           let bDirty = false;
           const updateMediaItem = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
             if (
               m.id === rawId ||
               m.id === cleanId ||
               m.fileName === rawId ||
               m.fileName === cleanId ||
               m.title === rawId ||
-              m.title === cleanId
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
             ) {
               if (primaryTrackId !== undefined) m.primaryTrackId = primaryTrackId || undefined;
               if (secondaryTrackId !== undefined) m.secondaryTrackId = secondaryTrackId || undefined;
@@ -2341,29 +2354,21 @@ async function startServer() {
 
       const list = loadMediaMeta();
       let item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
-      if (!item && bookUpdated) {
+      if ((!item && bookUpdated) || isBookMediaRequest) {
         return res.json({
           success: true,
           message: "تم حفظ خيارات ومسارات الترجمة للملف بنجاح",
-          file: bookSnapshot
+          file: bookSnapshot || {
+            id: rawId,
+            primaryTrackId: primaryTrackId || undefined,
+            secondaryTrackId: secondaryTrackId || undefined,
+            showDualSubtitles: showDualSubtitles !== undefined ? Boolean(showDualSubtitles) : undefined
+          }
         });
       }
 
       if (!item) {
-        item = {
-          id: rawId,
-          filename: cleanId,
-          originalName: cleanId,
-          title: cleanId,
-          size: 0,
-          mimeType: "audio/mpeg",
-          type: "audio",
-          uploadedAt: new Date().toISOString(),
-          url: `/api/media/stream/${encodeURIComponent(cleanId)}`,
-          subtitles: [],
-          userId: undefined
-        };
-        list.unshift(item);
+        return res.status(404).json({ error: "الملف غير موجود" });
       }
 
       if (primaryTrackId !== undefined) {
@@ -2617,20 +2622,27 @@ ${fullText ? `- النص الكامل أو التفريغ المتاح: ${fullTe
       const resolvedCustomPrompt = (typeof customPrompt === "string" ? customPrompt : typeof extraPrompt === "string" ? extraPrompt : "").trim().slice(0, 1500);
 
       const list = loadMediaMeta();
-      let item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      const libraryItem = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      let item: ServerMediaFile | undefined = libraryItem;
+      const isBookMediaRequest = rawId.startsWith("book-media-") || Boolean(req.body?.isBookMedia);
 
-      // Search inside books if not found in media list or missing subtitles
+      // Search inside books if not found in media list
       let bookMatch: any = null;
       try {
         const books = loadBooksJson();
         for (const b of books) {
-          const matchFn = (m: any) =>
-            m.id === rawId ||
-            m.id === cleanId ||
-            m.fileName === rawId ||
-            m.fileName === cleanId ||
-            m.title === rawId ||
-            m.title === cleanId;
+          const matchFn = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+            return (
+              m.id === rawId ||
+              m.id === cleanId ||
+              m.fileName === rawId ||
+              m.fileName === cleanId ||
+              m.title === rawId ||
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
+            );
+          };
 
           if (Array.isArray(b.allMedia)) {
             const found = b.allMedia.find(matchFn);
@@ -2650,30 +2662,24 @@ ${fullText ? `- النص الكامل أو التفريغ المتاح: ${fullTe
         console.error("Error finding media in books for translation:", bErr);
       }
 
-      // If item is not in media_files.json but found in books, auto-create it
-      if (!item && bookMatch) {
-        const { currentUserId } = getMediaAuthUser(req);
+      // Transient in-memory working item for book tracks (NEVER saved to media_files.json)
+      if (!item && (bookMatch || isBookMediaRequest)) {
         item = {
           id: rawId,
           filename: cleanId,
-          originalName: bookMatch.title || bookMatch.fileName || cleanId,
-          title: bookMatch.title || cleanId,
+          originalName: bookMatch?.title || bookMatch?.fileName || cleanId,
+          title: bookMatch?.title || cleanId,
           size: 0,
           mimeType: "audio/mpeg",
           type: "audio",
           uploadedAt: new Date().toISOString(),
-          url: bookMatch.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
-          subtitles: Array.isArray(bookMatch.subtitles) ? [...bookMatch.subtitles] : [],
-          primaryTrackId: bookMatch.subtitles?.[0]?.id,
-          userId: currentUserId || undefined
+          url: bookMatch?.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
+          subtitles: Array.isArray(bookMatch?.subtitles) ? [...bookMatch.subtitles] : [],
+          primaryTrackId: bookMatch?.primaryTrackId || bookMatch?.subtitles?.[0]?.id
         };
-        list.unshift(item);
-        saveMediaMeta(list);
       }
 
-      // If still not in item, but client passed cues, auto-create item with client cues
-      if (!item && Array.isArray(clientCues) && clientCues.length > 0) {
-        const { currentUserId } = getMediaAuthUser(req);
+      if (!item && Array.isArray(clientCues) && clientCues.length > 0 && !isBookMediaRequest) {
         item = {
           id: rawId,
           filename: cleanId,
@@ -2692,11 +2698,8 @@ ${fullText ? `- النص الكامل أو التفريغ المتاح: ${fullTe
             source: "transcribe",
             uploadedAt: new Date().toISOString()
           }],
-          primaryTrackId: trackId || "sub-" + Date.now(),
-          userId: currentUserId || undefined
+          primaryTrackId: trackId || "sub-" + Date.now()
         };
-        list.unshift(item);
-        saveMediaMeta(list);
       }
 
       if (!item) {
@@ -2835,20 +2838,24 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
       item.primaryTrackId = sourceTrack.id;
       item.secondaryTrackId = translatedTrack.id;
       item.showDualSubtitles = true;
-      saveMediaMeta(list);
+      if (libraryItem && !isBookMediaRequest) {
+        saveMediaMeta(list);
+      }
 
       // Sync both sourceTrack and translatedTrack back into the book if this audio is from a book
       try {
         const books = loadBooksJson();
         let bookChanged = false;
         const updateMediaSubtitles = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
           if (
             m.id === rawId ||
             m.id === cleanId ||
             m.fileName === rawId ||
             m.fileName === cleanId ||
             m.title === rawId ||
-            m.title === cleanId
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
           ) {
             if (!Array.isArray(m.subtitles)) {
               m.subtitles = [];
@@ -2863,6 +2870,9 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
             } else {
               m.subtitles.push(translatedTrack);
             }
+            m.primaryTrackId = sourceTrack.id;
+            m.secondaryTrackId = translatedTrack.id;
+            m.showDualSubtitles = true;
             bookChanged = true;
           }
         };
@@ -3151,7 +3161,9 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
       }
 
       const list = loadMediaMeta();
-      let item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      const libraryItem = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      let item: ServerMediaFile | undefined = libraryItem;
+      const isBookMediaRequest = rawId.startsWith("book-media-") || Boolean(req.body?.isBookMedia);
 
       // Search inside books.json if this belongs to an audiobook / digital book
       let bookMatch: any = null;
@@ -3188,28 +3200,23 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
         console.error("Error finding media in books for character classification:", bErr);
       }
 
-      if (!item && bookMatch) {
-        const { currentUserId } = getMediaAuthUser(req);
+      if (!item && (bookMatch || isBookMediaRequest)) {
         item = {
           id: rawId,
           filename: cleanId,
-          originalName: bookMatch.title || bookMatch.fileName || cleanId,
-          title: bookMatch.title || cleanId,
+          originalName: bookMatch?.title || bookMatch?.fileName || cleanId,
+          title: bookMatch?.title || cleanId,
           size: 0,
-          mimeType: bookMatch.type === "video" ? "video/mp4" : "audio/mpeg",
-          type: bookMatch.type || "audio",
+          mimeType: bookMatch?.type === "video" ? "video/mp4" : "audio/mpeg",
+          type: bookMatch?.type || "audio",
           uploadedAt: new Date().toISOString(),
-          url: bookMatch.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
-          subtitles: Array.isArray(bookMatch.subtitles) ? [...bookMatch.subtitles] : [],
-          primaryTrackId: bookMatch.subtitles?.[0]?.id,
-          userId: currentUserId || undefined
+          url: bookMatch?.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
+          subtitles: Array.isArray(bookMatch?.subtitles) ? [...bookMatch.subtitles] : [],
+          primaryTrackId: bookMatch?.primaryTrackId || bookMatch?.subtitles?.[0]?.id
         };
-        list.unshift(item);
-        saveMediaMeta(list);
       }
 
-      if (!item && Array.isArray(clientCues) && clientCues.length > 0) {
-        const { currentUserId } = getMediaAuthUser(req);
+      if (!item && Array.isArray(clientCues) && clientCues.length > 0 && !isBookMediaRequest) {
         item = {
           id: rawId,
           filename: cleanId,
@@ -3228,11 +3235,8 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
             source: "transcribe",
             uploadedAt: new Date().toISOString()
           }],
-          primaryTrackId: trackId || "sub-" + Date.now(),
-          userId: currentUserId || undefined
+          primaryTrackId: trackId || "sub-" + Date.now()
         };
-        list.unshift(item);
-        saveMediaMeta(list);
       }
 
       if (!item) {
@@ -3477,7 +3481,9 @@ ${outputFormatHint}`;
         }
       }
 
-      saveMediaMeta(list);
+      if (libraryItem && !isBookMediaRequest) {
+        saveMediaMeta(list);
+      }
 
       // Sync classified track back into books.json so every user viewing the audiobook sees character avatars & names
       try {
