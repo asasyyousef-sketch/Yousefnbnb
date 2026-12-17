@@ -27,6 +27,7 @@ import {
   AlertCircle,
   Settings,
   Play,
+  Square,
   Clock,
   Film,
   Music,
@@ -41,6 +42,12 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { Flashcard, Folder, SUPERTONIC3_VOICES } from "../types";
 import { speakClient } from "./Modals";
+import {
+  PlaybackClockState,
+  createPlaybackClockState,
+  beginPlaybackSeekHold,
+  stepMonotonicPlaybackClock
+} from "../utils/audioRecording";
 import {
   TempDarkSelection,
   ResolvedDarkTheme,
@@ -84,6 +91,8 @@ export interface ReviewChatCardItem {
   frontLang?: string;
   backLang?: string;
   audioUrl?: string;
+  characterName?: string;
+  characterGender?: "male" | "female";
   [key: string]: any;
 }
 
@@ -96,6 +105,14 @@ export interface ReviewChatModalMediaContext {
   cueStartTime?: number;
   cueEndTime?: number;
   onPlayMediaSegment?: (startTime: number, endTime?: number) => void;
+  onStopMediaSegment?: () => void;
+  getPlaybackSnapshot?: () => {
+    currentTime: number;
+    paused: boolean;
+    seeking?: boolean;
+    readyState?: number;
+    playbackRate?: number;
+  };
   onSeekMedia?: (time: number) => void;
 }
 
@@ -1556,7 +1573,15 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   } | null>(null);
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
+  const [isTrackingSegment, setIsTrackingSegment] = useState(false);
 
+  const segmentPlayStartedAtRef = useRef<number>(0);
+  const hasObservedSegmentPlayingRef = useRef<boolean>(false);
+  const segmentClockRef = useRef<PlaybackClockState>(createPlaybackClockState(0));
+  const segmentTrackFillRef = useRef<HTMLDivElement>(null);
+  const segmentRafRef = useRef<number | null>(null);
+  const mediaContextRef = useRef(mediaContext);
+  mediaContextRef.current = mediaContext;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1687,6 +1712,127 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   }, [isOpen]);
 
+  // Lightweight 60fps monotonic progress tracker for the active media sentence track bar
+  useEffect(() => {
+    const resetTrackFill = () => {
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = "0%";
+      }
+    };
+
+    if (!isOpen) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      setIsTrackingSegment(false);
+      resetTrackFill();
+      return;
+    }
+    if (!isTrackingSegment || !mediaContextRef.current) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      resetTrackFill();
+      return;
+    }
+
+    const start = mediaContextRef.current.cueStartTime ?? 0;
+    const end = mediaContextRef.current.cueEndTime ?? 0;
+    const segDuration = end > start ? end - start : 0;
+
+    const tick = (nowMs: number) => {
+      const elapsedSincePlay = nowMs - segmentPlayStartedAtRef.current;
+      const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      if (!snap || segDuration <= 0) {
+        resetTrackFill();
+        setIsTrackingSegment(false);
+        segmentRafRef.current = null;
+        return;
+      }
+
+      if (!snap.paused) {
+        hasObservedSegmentPlayingRef.current = true;
+      }
+
+      if (
+        snap.paused &&
+        ((hasObservedSegmentPlayingRef.current && elapsedSincePlay > 150) || elapsedSincePlay > 2500)
+      ) {
+        resetTrackFill();
+        setIsTrackingSegment(false);
+        segmentRafRef.current = null;
+        return;
+      }
+
+      const effectiveCur = stepMonotonicPlaybackClock(
+        segmentClockRef.current,
+        {
+          currentTime: snap.currentTime,
+          paused: snap.paused,
+          seeking: Boolean(snap.seeking),
+          readyState: snap.readyState ?? 4,
+          playbackRate: snap.playbackRate ?? 1
+        },
+        nowMs
+      );
+
+      const clampedOffset = Math.max(0, Math.min(segDuration, effectiveCur - start));
+      const ratio = Math.max(0, Math.min(1, clampedOffset / segDuration));
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
+      }
+
+      segmentRafRef.current = requestAnimationFrame(tick);
+    };
+
+    segmentRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+    };
+  }, [isOpen, isTrackingSegment, mediaContext?.cueStartTime, mediaContext?.cueEndTime]);
+
+  useEffect(() => {
+    setIsTrackingSegment(false);
+    if (segmentTrackFillRef.current) {
+      segmentTrackFillRef.current.style.width = "0%";
+    }
+  }, [card.id]);
+
+  const playActiveMediaSegmentWithTrack = () => {
+    if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
+      if (isTrackingSegment) {
+        mediaContext.onStopMediaSegment?.();
+        if (segmentTrackFillRef.current) {
+          segmentTrackFillRef.current.style.width = "0%";
+        }
+        setIsTrackingSegment(false);
+        return;
+      }
+      const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const preSnap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      segmentPlayStartedAtRef.current = nowMs;
+      hasObservedSegmentPlayingRef.current = false;
+      beginPlaybackSeekHold(
+        segmentClockRef.current,
+        mediaContext.cueStartTime,
+        nowMs,
+        preSnap?.currentTime
+      );
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = "0%";
+      }
+      setIsTrackingSegment(true);
+      mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
+    } else {
+      handlePlayChatVoice(card.frontText, card.frontLang || "de");
+    }
+  };
+
   // Dedicated Chat Audio Player that respects selectedVoice from chat settings
   const handlePlayChatVoice = (text: string, customLang?: string) => {
     const cleanText = text.trim();
@@ -1747,20 +1893,36 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   correctArticle: card.correctArticle,
                   pluralText: card.pluralText,
                   frontLang: card.frontLang,
-                  backLang: card.backLang
+                  backLang: card.backLang,
+                  ...((card as ReviewChatCardItem).characterName
+                    ? { characterName: (card as ReviewChatCardItem).characterName }
+                    : {}),
+                  ...((card as ReviewChatCardItem).characterGender
+                    ? { characterGender: (card as ReviewChatCardItem).characterGender }
+                    : {})
                 },
-                previousCards: (previousCards || []).slice(-5).map((c) => ({
-                  frontText: c.frontText,
-                  backText: c.backText,
-                  translationHint: c.translationHint,
-                  correctArticle: c.correctArticle
-                })),
-                nextCards: (nextCards || []).slice(0, 5).map((c) => ({
-                  frontText: c.frontText,
-                  backText: c.backText,
-                  translationHint: c.translationHint,
-                  correctArticle: c.correctArticle
-                })),
+                previousCards: (previousCards || []).slice(-5).map((c) => {
+                  const item = c as ReviewChatCardItem;
+                  return {
+                    frontText: c.frontText,
+                    backText: c.backText,
+                    translationHint: c.translationHint,
+                    correctArticle: c.correctArticle,
+                    ...(item.characterName ? { characterName: item.characterName } : {}),
+                    ...(item.characterGender ? { characterGender: item.characterGender } : {})
+                  };
+                }),
+                nextCards: (nextCards || []).slice(0, 5).map((c) => {
+                  const item = c as ReviewChatCardItem;
+                  return {
+                    frontText: c.frontText,
+                    backText: c.backText,
+                    translationHint: c.translationHint,
+                    correctArticle: c.correctArticle,
+                    ...(item.characterName ? { characterName: item.characterName } : {}),
+                    ...(item.characterGender ? { characterGender: item.characterGender } : {})
+                  };
+                }),
                 folderInfo: {
                   name: folderInfo?.name || (mediaContext ? mediaContext.mediaTitle : "مجموعة البطاقات"),
                   description: folderInfo?.description || (mediaContext ? `مقطع ${mediaContext.mediaType === 'audio' ? 'صوتي' : 'فيديو'}` : ""),
@@ -2715,9 +2877,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         </div>
 
         {/* PINNED ACTIVE SENTENCE CARD */}
-        {card.frontText && (
+        {card.frontText && (() => {
+          const hasTrackBar = Boolean(
+            mediaContext &&
+            mediaContext.cueStartTime !== undefined &&
+            mediaContext.cueEndTime !== undefined &&
+            mediaContext.cueEndTime > mediaContext.cueStartTime
+          );
+          return (
           <div
-            className={`mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
+            className={`relative overflow-hidden mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
               isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
             }`}
           >
@@ -2742,21 +2911,25 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
-                    mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
-                  } else {
-                    handlePlayChatVoice(card.frontText, card.frontLang || "de");
-                  }
-                }}
-                title={mediaContext?.onPlayMediaSegment ? "تشغيل المقطع من المشهد" : "نطق الجملة"}
+                onClick={playActiveMediaSegmentWithTrack}
+                title={
+                  isTrackingSegment && mediaContext?.onPlayMediaSegment
+                    ? "إيقاف المقطع"
+                    : mediaContext?.onPlayMediaSegment
+                      ? "تشغيل المقطع من المشهد"
+                      : "نطق الجملة"
+                }
                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
                   isDarkChat
                     ? activeDarkTheme.buttonAccent.primaryBtnClass
                     : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                 }`}
               >
-                <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                {isTrackingSegment && mediaContext?.onPlayMediaSegment ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                )}
               </button>
             </div>
 
@@ -2776,8 +2949,27 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </span>
               )}
             </div>
+
+            {/* Subtle zero-footprint bottom audio progress track (only visible during playback) */}
+            {hasTrackBar && isTrackingSegment && (
+              <div
+                dir="ltr"
+                className={`absolute bottom-0 left-0 right-0 h-[2.5px] pointer-events-none ${
+                  isDarkChat ? "bg-white/[0.07]" : "bg-[#dbe8fe]/90"
+                }`}
+              >
+                <div
+                  ref={segmentTrackFillRef}
+                  className={`h-full ${
+                    isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
+                  }`}
+                  style={{ width: "0%" }}
+                />
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* CONTEXT INSPECTOR DRAWER */}
         <AnimatePresence>
@@ -2876,13 +3068,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
                       <button
                         type="button"
-                        onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
+                        onClick={playActiveMediaSegmentWithTrack}
                         className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer ${
                           isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
                         }`}
                       >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        <span>تشغيل</span>
+                        {isTrackingSegment ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            <span>إيقاف</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            <span>تشغيل</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </div>
