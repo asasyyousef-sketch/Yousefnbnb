@@ -12188,7 +12188,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
      - \`"medium"\`: الحجم المثالي والأكثر طبيعية ليكون مدمجاً بين أسطر الشرح ومع النقاط.
      - \`"small"\`: ممتاز للصور المصغرة المرافقة للأمثلة والملاحظات السريعة.
      - \`"large"\`: للمفهوم الرئيسي البارز.`;
-      } else {
+      } else if (responseLength !== "concise") {
         imageInstruction = `
 6. 🖼️ **الدعم البصري الطبيعي لترسيخ المعلومات (Smart Visual Elements)**:
    - عامل وسوم الصور كأداة تعبير طبيعية حالها حال الكلمات، ولك كامل الحرية في إدراج عنصر صورة بيني \`$$IMAGE:{...}$$\` مع أي نقطة أساسية أو فرعية تحتاج تثبيتاً بصرياً.
@@ -12390,7 +12390,7 @@ ${structureDirective}
 
       if (wantsImages) {
         runtimeDirectives.push(`🖼️ وضع الصور مفعّل وتفاعلي: عامل عناصر الصور $$IMAGE:{...}$$ كأداة شرح طبيعية وأساسية. أرفق صورة توضيحية دقيقة مع كل نقطة أو مثال أو ملاحظة لترسيخ وتثبيت المعنى بصرياً دون تردد.`);
-      } else {
+      } else if (responseLength !== "concise") {
         runtimeDirectives.push(`🖼️ وضع الصور التلقائي غير مفروض: لك كامل الحرية في إدراج عنصر صورة بيني مع أي نقطة أو مثال إذا كان يثبت المعنى اللغوي ويرسخه.`);
       }
 
@@ -12477,12 +12477,17 @@ ${structureDirective}
         });
 
         try {
+          const isConciseRequest = responseLength === "concise";
+          const supportsThinkingBudgetZero = /^gemini-2\.5-flash/.test(primaryModel);
           const geminiRes = await aiClient.models.generateContent({
             model: primaryModel,
             contents: contents,
             config: {
               systemInstruction: systemInstruction,
-              temperature: responseLength === "concise" ? 0.3 : 0.6
+              temperature: isConciseRequest ? 0.3 : 0.6,
+              ...(isConciseRequest && supportsThinkingBudgetZero
+                ? { thinkingConfig: { thinkingBudget: 0 } }
+                : {})
             }
           });
 
@@ -13543,6 +13548,12 @@ ${structureDirective}
 
   const tlsCreds = await getOrCreateLocalTlsCredentials();
   const httpsServer = tlsCreds ? https.createServer({ key: tlsCreds.private, cert: tlsCreds.cert }, app) : null;
+  httpServer.keepAliveTimeout = 65000;
+  httpServer.headersTimeout = 66000;
+  if (httpsServer) {
+    httpsServer.keepAliveTimeout = 65000;
+    httpsServer.headersTimeout = 66000;
+  }
   attachWritingDuelWebSocket(httpServer, httpsServer);
 
   const onListening = () => {
@@ -13564,6 +13575,8 @@ ${structureDirective}
 
   if (httpsServer) {
     const dualServer = net.createServer((socket) => {
+      socket.setNoDelay(true);
+      socket.setKeepAlive(true, 30000);
       socket.on("error", () => {});
       const onReadable = () => {
         const chunk = socket.read();
