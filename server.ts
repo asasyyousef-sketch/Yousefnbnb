@@ -9627,7 +9627,7 @@ ${transcriptText.trim()}
       let usageStats: any = null;
 
       if (provider === "groq") {
-        sendProgress("status", { message: "جاري صياغة المفاهيم وتدقيقها بدقة عبر خوادم Groq الفائقة..." });
+        sendProgress("status", { message: "جاري توليد البطاقات..." });
 
         const systemMessage = `${systemInstruction}\n\nYou must return ONLY a valid, single JSON object containing 'folder' (which represents the deck, with fields name, description, color, frontLang, backLang, imageSearchQuery) and 'cards' (the array of flashcards). No conversational text, no markdown block wrappers. Return raw, well-formatted JSON.`;
 
@@ -9688,9 +9688,9 @@ ${transcriptText.trim()}
         };
         globalRateLimitsCache.lastUpdated = new Date().toISOString();
 
-        sendProgress("status", { message: "تم توليد البطاقات من Groq بنجاح! جاري جلب الصور وتجهيز غلاف المجلد..." });
+        sendProgress("status", { message: "جاري تجهيز الصور..." });
       } else {
-        sendProgress("status", { message: "جاري صياغة المفاهيم اللغوية وتدقيقها بدقة عبر جيميناي..." });
+        sendProgress("status", { message: "جاري توليد البطاقات..." });
 
         const ai = new GoogleGenAI({
           apiKey: apiKey,
@@ -9806,7 +9806,7 @@ ${transcriptText.trim()}
         };
         globalRateLimitsCache.lastUpdated = new Date().toISOString();
 
-        sendProgress("status", { message: "تم توليد البطاقات من Gemini بنجاح! جاري جلب الصور وتجهيز غلاف المجلد..." });
+        sendProgress("status", { message: "جاري تجهيز الصور..." });
       }
 
       // Automatically search for a relevant cover image for the folder if it exists
@@ -9814,7 +9814,7 @@ ${transcriptText.trim()}
         const folderQuery = generatedData.folder.imageSearchQuery || generatedData.folder.name;
         if (folderQuery && folderQuery.trim().length > 0) {
           try {
-            sendProgress("status", { message: `جاري جلب غلاف المجلد: "${generatedData.folder.name}"...` });
+            sendProgress("status", { message: "جاري تجهيز غلاف المجلد..." });
             const { imageUrl } = await fetchSingleImageWithFallbacks(folderQuery, 1);
             if (imageUrl) {
               generatedData.folder.coverImage = imageUrl;
@@ -9849,7 +9849,7 @@ ${transcriptText.trim()}
         }));
       }
 
-      sendProgress("status", { message: "جاري صياغة اللمسات الأخيرة وإدراج البطاقات في مكانها..." });
+      sendProgress("status", { message: "جاري حفظ البطاقات..." });
       if (usageStats) {
         addUsageLog(usageStats.promptTokens, usageStats.completionTokens, usageStats.totalTokens, usageStats.provider);
       }
@@ -10002,7 +10002,7 @@ ${transcriptText.trim()}
       let usageStats: any = null;
 
       if (provider === "groq") {
-        sendProgress("status", { message: "جاري الاتصال بخدمة Groq لإعادة صياغة البطاقات..." });
+        sendProgress("status", { message: "جاري تعديل البطاقات..." });
 
         const systemMessage = `${systemInstruction}\n\nYou must return ONLY a valid, single JSON object containing a "cards" array of refined flashcard objects. No conversational text, no markdown block wrappers. Return raw, well-formatted JSON.`;
 
@@ -10063,9 +10063,9 @@ ${transcriptText.trim()}
         };
         globalRateLimitsCache.lastUpdated = new Date().toISOString();
 
-        sendProgress("status", { message: "جاري تعديل البطاقات ذكياً عبر Groq طبقاً لتوجيهاتك..." });
+        sendProgress("status", { message: "جاري تطبيق التعديلات..." });
       } else {
-        sendProgress("status", { message: "جاري الاتصال بخدمة جيميناي لإعادة صياغة البطاقات..." });
+        sendProgress("status", { message: "جاري تعديل البطاقات..." });
 
         const ai = new GoogleGenAI({
           apiKey: apiKey,
@@ -10076,7 +10076,7 @@ ${transcriptText.trim()}
           }
         });
 
-        sendProgress("status", { message: "جاري تعديل البطاقات ذكياً عبر جيميناي طبقاً لتوجيهاتك..." });
+        sendProgress("status", { message: "جاري تطبيق التعديلات..." });
 
         let capturedGeminiHeaders: Headers | null = null;
         const originalFetch = globalThis.fetch;
@@ -10212,7 +10212,7 @@ ${transcriptText.trim()}
         });
       }
 
-      sendProgress("status", { message: "جاري صياغة اللمسات الأخيرة وتحديث البطاقات في المجلد..." });
+      sendProgress("status", { message: "جاري حفظ التعديلات..." });
       if (usageStats) {
         addUsageLog(usageStats.promptTokens, usageStats.completionTokens, usageStats.totalTokens, usageStats.provider);
       }
@@ -12886,7 +12886,7 @@ ${structureDirective}
   // Pure Sequential Queue with Realistic Jitter Delay for Image Fetching
   async function fetchBatchCardImages(
     cardItems: Array<{ index: number; card: any; query: string; imageUrl: string; candidateUrls?: string[] }>,
-    sendProgress: (type: "status", data: { message: string }) => void,
+    sendProgress: (type: "status", data: { message: string; progress?: { current: number; total: number; cooldownSec?: number } }) => void,
     maxRetryRounds: number = 3
   ) {
     // Pre-fill items that already have existing candidate image lists or existing frontImage to avoid re-querying
@@ -12909,7 +12909,8 @@ ${structureDirective}
     if (pendingIndices.length === 0) {
       const alreadyFetched = cardItems.filter((item) => Boolean(item.imageUrl)).length;
       sendProgress("status", {
-        message: `تم استخدام قوائم الصور المحفوظة بنجاح! جاهزية ${alreadyFetched} من ${totalCards} صورة (بدون إعادة البحث).`
+        message: "صور البطاقات جاهزة",
+        progress: { current: alreadyFetched, total: totalCards }
       });
       return;
     }
@@ -12920,14 +12921,16 @@ ${structureDirective}
 
       if (retryRound === 1) {
         sendProgress("status", {
-          message: `بدء طابور جلب الصور المتسلسل لمحرك البحث (${currentFetched}/${totalCards} جاهزة)...`
+          message: "جلب صور البطاقات...",
+          progress: { current: currentFetched, total: totalCards }
         });
       } else {
         // Brief breather between retry rounds
         const cooldownSeconds = 3;
         for (let sec = cooldownSeconds; sec > 0; sec--) {
           sendProgress("status", {
-            message: `مهلة هدوء انسيابية (${sec} ثوانٍ) - إعادة محاولة للصور المتبقية (${pendingIndices.length} صورة) - الجولة ${retryRound}/${maxRetryRounds}...`
+            message: "إعادة محاولة الصور المتبقية...",
+            progress: { current: currentFetched, total: totalCards, cooldownSec: sec }
           });
           await new Promise((r) => setTimeout(r, 1000));
         }
@@ -12943,9 +12946,10 @@ ${structureDirective}
           continue;
         }
 
-        const nowFetched = cardItems.filter((it) => Boolean(it.imageUrl)).length;
+        const frontLabel = (item.card?.frontText || item.query || "").trim();
         sendProgress("status", {
-          message: `جلب صورة البطاقة ${idx + 1} من ${totalCards}: "${item.query}"... (${nowFetched}/${totalCards} مكتملة)`
+          message: frontLabel ? `جلب صورة: ${frontLabel}` : "جلب صور البطاقات...",
+          progress: { current: idx + 1, total: totalCards }
         });
 
         try {
@@ -12977,7 +12981,8 @@ ${structureDirective}
 
     const finalFetched = cardItems.filter((item) => Boolean(item.imageUrl)).length;
     sendProgress("status", {
-      message: `تم الانتهاء! تم جلب وحفظ صور ${finalFetched} من ${totalCards} بطاقة من محرك البحث بدقة ومصداقية كاملة.`
+      message: "اكتمل تجهيز الصور",
+      progress: { current: finalFetched, total: totalCards }
     });
   }
 
