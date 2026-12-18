@@ -1192,8 +1192,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   const [isImageSearchOpen, setIsImageSearchOpen] = useState(false);
   const [imageSearchInitialQuery, setImageSearchInitialQuery] = useState("");
   const [imageSearchCallback, setImageSearchCallback] = useState<((url: string) => void) | null>(null);
-  const [nextBatchDirection, setNextBatchDirection] = useState("");
-  const [showNextBatchDirection, setShowNextBatchDirection] = useState(false);
 
   const isRefiningExistingFolder = aiRefineFolderId && activeAiFolderId === aiRefineFolderId;
 
@@ -1300,13 +1298,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   const [refineAiProvider, setRefineAiProvider] = useState<"gemini" | "groq">(() => {
     try {
       return (localStorage.getItem("settings_refine_ai_provider") as any) || "gemini";
-    } catch {
-      return "gemini";
-    }
-  });
-  const [nextBatchAiProvider, setNextBatchAiProvider] = useState<"gemini" | "groq">(() => {
-    try {
-      return (localStorage.getItem("settings_next_batch_ai_provider") as any) || "gemini";
     } catch {
       return "gemini";
     }
@@ -1694,185 +1685,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     }
   };
 
-  const handleGenerateNextBatch = async () => {
-    if (!activeAiFolder) return;
-    setLoading(true);
-    setError(null);
-    setLoadingImageProgress(null);
-    setLoadingStatus("جاري توليد وجبة إضافية...");
-
-    // Collect existing card front texts to send as exclude list
-    const combinedExcludeList = folderCards.map(c => c.frontText);
-
-    let finalPromptToSend = activeAiFolder.prompt;
-    let rawReqBody = "";
-    let rawResBody = "";
-    try {
-      // Build detailed structured prompt containing the custom parameters from active folder
-      
-      if (nextBatchDirection.trim()) {
-        finalPromptToSend += `\n\n🎯 تركيز وتوجيه خاص ومحدد لهذه الوجبة المحددة:\n${nextBatchDirection.trim()}`;
-      }
-
-      const extraInstructionsList: string[] = [];
-      if (activeAiFolder.frontInstructions?.trim()) {
-        extraInstructionsList.push(`- بالنسبة للوجه الأمامي للبطاقات (frontText): ${activeAiFolder.frontInstructions.trim()}`);
-      }
-      if (activeAiFolder.backInstructions?.trim()) {
-        extraInstructionsList.push(`- بالنسبة للوجه الخلفي للبطاقات (backText): ${activeAiFolder.backInstructions.trim()}`);
-      }
-      if (activeAiFolder.descInstructions?.trim()) {
-        extraInstructionsList.push(`- بالنسبة للوصف البسيط للبطاقة (translationHint): ${activeAiFolder.descInstructions.trim()}`);
-      }
-      if (activeAiFolder.imageInstructions?.trim()) {
-        extraInstructionsList.push(`- بالنسبة للكلمة الدليليلة للبحث عن الصور (imageSearchQuery) للبطاقات وغلاف المجلد: ${activeAiFolder.imageInstructions.trim()}`);
-      }
-      if (activeAiFolder.germanPluralInstruction?.trim()) {
-        extraInstructionsList.push(`- بالنسبة لصيغة الجمع الألمانية (pluralText): ${activeAiFolder.germanPluralInstruction.trim()}`);
-      }
-
-      if (extraInstructionsList.length > 0) {
-        finalPromptToSend += "\n\n⚠️ تعليمات تفصيلية مخصصة يجب دمجها والالتزام بها في توليد البطاقات:\n" + extraInstructionsList.join("\n");
-      }
-
-      const activeProvider = nextBatchAiProvider;
-      const customApiKey = activeProvider === "groq"
-        ? localStorage.getItem("settings_groq_api_key") || ""
-        : localStorage.getItem("settings_gemini_api_key") || "";
-
-      const requestPayload = { 
-        prompt: finalPromptToSend,
-        excludeList: combinedExcludeList,
-        customApiKey: customApiKey || undefined,
-        descriptionMode: activeAiFolder.descriptionMode || "auto",
-        imagesMode: activeAiFolder.imagesMode || "auto",
-        germanArticlesMode: activeAiFolder.germanArticlesMode || "auto",
-        germanPluralMode: activeAiFolder.germanPluralMode || "auto",
-        germanPluralInstruction: activeAiFolder.germanPluralInstruction || undefined,
-        aiProvider: activeProvider,
-        selectedModel: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
-        cardsCount: cardsCount
-      };
-      rawReqBody = JSON.stringify(requestPayload, null, 2);
-
-      const response = await fetch("/api/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: rawReqBody
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        rawResBody = errText;
-        let errMsg = "فشل الذكاء الاصطناعي في توليد الوجبة الإضافية";
-        try {
-          const parsed = JSON.parse(errText);
-          errMsg = parsed.error || errMsg;
-        } catch {
-          errMsg = errText || errMsg;
-        }
-        throw new Error(errMsg);
-      }
-
-      // Read real-time progress update stream!
-      const { data, usage, rawModelResponse } = await readNdjson(response, (statusMessage, progress) => {
-        setLoadingStatus(statusMessage);
-        if (progress) setLoadingImageProgress(progress);
-      }, (rawText) => {
-        rawResBody = rawText;
-      });
-
-      if (rawModelResponse) {
-        rawResBody = rawModelResponse;
-      }
-
-      if (data && data.cards && data.cards.length > 0) {
-        const newCards: AICard[] = data.cards.map((c: any, index: number) => {
-          const candidates = Array.isArray(c.autoImageCandidates) && c.autoImageCandidates.length > 0
-            ? c.autoImageCandidates
-            : undefined;
-          const raw: AICard = {
-            id: `ai-card-${Date.now()}-${index}`,
-            folderId: activeAiFolder.id,
-            frontText: c.frontText,
-            backText: c.backText,
-            isArticleMode: c.isArticleMode || false,
-            correctArticle: c.correctArticle || "",
-            isPluralMode: c.isPluralMode || false,
-            pluralText: c.pluralText || "",
-            pluralLang: c.pluralLang || "de",
-            translationHint: c.translationHint || "",
-            difficulty: c.difficulty || "medium",
-            imageSearchQuery: c.imageSearchQuery || undefined,
-            frontImage: c.frontImage || (candidates ? candidates[0] : undefined) || undefined,
-            frontImagePosition: c.frontImagePosition || (c.frontImage || candidates ? "50% 50%" : undefined),
-            autoImageCandidates: candidates
-          };
-          if (candidates) {
-            try {
-              localStorage.setItem(`auto_images_${raw.id}`, JSON.stringify(candidates));
-            } catch (e) {}
-          }
-          return sanitizeCardArticleAndSentence(raw);
-        });
-
-        const updatedCards = [...aiCards, ...newCards];
-        setAiCards(updatedCards);
-        localStorage.setItem("ai_workspace_cards", JSON.stringify(updatedCards));
-
-        // Log successful request
-        const responseSummary = `تم توليد وجبة إضافية من البطاقات (${newCards.length} بطاقة):
-` + newCards.map((c: any, i: number) => {
-  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | وصف: "${c.translationHint}"` : ""}`;
-}).join("\n");
-
-        logAiRequest({
-          prompt: `${activeAiFolder.prompt} (وجبة إضافية)`,
-          rawPrompt: finalPromptToSend,
-          response: responseSummary,
-          provider: activeProvider,
-          model: usage?.model || (activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel),
-          cardsCount: cardsCount,
-          status: "success",
-          usage: usage || undefined,
-          rawRequestBody: rawReqBody,
-          rawResponseBody: rawResBody
-        });
-
-        setNextBatchDirection("");
-        setShowNextBatchDirection(false);
-        fetchUsageStats();
-
-        if (activeAiFolder.imagesMode !== "off") {
-          setLoadingStatus("تم استلام الوجبة الإضافية بنجاح! جاري جلب وحفظ الصور الأساسية...");
-          await handleUnifiedImageFetchAndDownload(newCards, activeAiFolder.id);
-        }
-      } else {
-        throw new Error("انقطع الاتصال بالخادم أو لم يُرجع الموديل بطاقات في الوجبة الإضافية.");
-      }
-    } catch (err) {
-      console.error(err);
-      const errMsg = (err as Error).message || "حدث خطأ أثناء توليد الوجبة الإضافية.";
-      setError(errMsg);
-      
-      // Log failed request
-      logAiRequest({
-        prompt: `${activeAiFolder.prompt} (وجبة إضافية)`,
-        rawPrompt: finalPromptToSend,
-        provider: nextBatchAiProvider,
-        model: nextBatchAiProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
-        cardsCount: cardsCount,
-        status: "failed",
-        error: errMsg,
-        rawRequestBody: rawReqBody,
-        rawResponseBody: rawResBody
-      });
-      fetchUsageStats();
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSavePreset = () => {
     const trimmed = newPresetName.trim();
     if (!trimmed) return;
@@ -1963,7 +1775,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       finalPromptToSend += "\n\nتعليمات المجلد المخصصة:\n" + extraInstructionsList.join("\n");
     }
 
-    const activeProvider = nextBatchAiProvider;
+    const activeProvider = aiProvider;
     const customApiKey = activeProvider === "groq"
       ? localStorage.getItem("settings_groq_api_key") || ""
       : localStorage.getItem("settings_gemini_api_key") || "";
@@ -2424,10 +2236,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleFetchImagesForFolderCards = async () => {
-    return handleUnifiedImageFetchAndDownload();
   };
 
   const handleFetchImageForSingleCard = async (cardId: string) => {
@@ -3122,18 +2930,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                     >
                       <Globe className="w-4 h-4 text-[#5EC6F2]" />
                       <span>استيراد خارجي (JSON)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowHeaderMoreMenu(false);
-                        setShowImageOptionsModal(true);
-                      }}
-                      className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                    >
-                      <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
-                      <span>تنزيل الصور</span>
                     </button>
 
                     <div className="my-1 border-t border-white/[0.07]" />
@@ -3895,16 +3691,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       <span>حفظ بالمكتبة</span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={handleGenerateNextBatch}
-                    disabled={loading}
-                    className="h-9 px-3.5 rounded-lg bg-[#1B1E24] hover:bg-white/[0.06] border border-white/[0.08] text-[#D1D5DB] hover:text-white font-medium text-xs transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#9AA3AF]" />
-                    <span>وجبة إضافية</span>
-                  </button>
                 </div>
 
                 {/* Folder Overflow Menu (⋯) */}
@@ -3947,52 +3733,12 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                         type="button"
                         onClick={() => {
                           setShowFolderMoreMenu(false);
-                          setShowNextBatchDirection((v) => !v);
-                        }}
-                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                      >
-                        <Sliders className="w-4 h-4 text-[#5EC6F2]" />
-                        <span>وجبة بتوجيه مخصص</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFolderMoreMenu(false);
                           setShowRefinePanel((v) => !v);
                         }}
                         className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
                       >
                         <Wand2 className="w-4 h-4 text-[#5EC6F2]" />
                         <span>تعديل جماعي بالذكاء</span>
-                      </button>
-
-                      <div className="my-1 border-t border-white/[0.07]" />
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFolderMoreMenu(false);
-                          handleFetchImagesForFolderCards();
-                        }}
-                        disabled={loading || folderCards.length === 0}
-                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
-                      >
-                        <ImageIcon className="w-4 h-4 text-[#5EC6F2]" />
-                        <span>جلب صور البطاقات ({folderCards.length})</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFolderMoreMenu(false);
-                          setShowImageOptionsModal(true);
-                        }}
-                        disabled={loading}
-                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
-                      >
-                        <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
-                        <span>تنزيل الصور</span>
                       </button>
 
                       <div className="my-1 border-t border-white/[0.07]" />
@@ -4057,78 +3803,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                   )}
                 </div>
               </div>
-
-              {/* Next Batch Custom Direction Inline Panel */}
-              {showNextBatchDirection && (
-                <div className="bg-[#16181D] border border-white/[0.07] rounded-xl p-3.5 space-y-3 text-right">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-bold text-white">توجيه الوجبة الإضافية</span>
-                      <div className="flex items-center bg-[#121418] border border-white/[0.07] p-0.5 rounded-lg text-[11px]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNextBatchAiProvider("gemini");
-                            localStorage.setItem("settings_next_batch_ai_provider", "gemini");
-                          }}
-                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
-                            nextBatchAiProvider === "gemini"
-                              ? "bg-[#262B35] text-white"
-                              : "text-[#9AA3AF] hover:text-white"
-                          }`}
-                        >
-                          Gemini
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNextBatchAiProvider("groq");
-                            localStorage.setItem("settings_next_batch_ai_provider", "groq");
-                          }}
-                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
-                            nextBatchAiProvider === "groq"
-                              ? "bg-[#262B35] text-white"
-                              : "text-[#9AA3AF] hover:text-white"
-                          }`}
-                        >
-                          Groq
-                        </button>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowNextBatchDirection(false);
-                        setNextBatchDirection("");
-                      }}
-                      className="text-xs text-[#9AA3AF] hover:text-white cursor-pointer"
-                    >
-                      إلغاء
-                    </button>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={nextBatchDirection}
-                      onChange={(e) => setNextBatchDirection(e.target.value)}
-                      placeholder="مثال: مصطلحات المطعم، الأفعال الأكثر استخداماً..."
-                      className="flex-1 h-9 text-xs px-3 rounded-lg border border-white/[0.07] bg-[#121418] text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
-                      dir="rtl"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleGenerateNextBatch}
-                      disabled={loading}
-                      className="h-9 px-4 bg-white hover:bg-white/90 disabled:opacity-40 text-[#121316] font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>توليد</span>
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* AI BATCH CARD REFINEMENT PANEL */}
               {showRefinePanel && (
