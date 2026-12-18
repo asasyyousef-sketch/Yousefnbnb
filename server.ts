@@ -89,7 +89,18 @@ const globalRateLimitsCache = {
 };
 
 function formatStrictModelError(err: any, modelName: string): { status: number; message: string } {
-  const raw = err?.message || (typeof err === "string" ? err : JSON.stringify(err || {})) || "";
+  let raw = err?.message || (typeof err === "string" ? err : JSON.stringify(err || {})) || "";
+  // Extract readable inner message if Gemini/Groq returned a JSON error payload string
+  if (raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.error?.message) {
+        raw = parsed.error.message;
+      } else if (parsed?.message) {
+        raw = parsed.message;
+      }
+    } catch {}
+  }
   const lower = raw.toLowerCase();
   const label = modelName || "الموديل المحدد";
 
@@ -102,7 +113,7 @@ function formatStrictModelError(err: any, modelName: string): { status: number; 
   ) {
     return {
       status: 503,
-      message: `يوجد ضغط عالٍ حالياً على الموديل (${label}) من خوادم المزوّد. جرّب موديلاً آخر أو أعد المحاولة بعد قليل.`
+      message: `خوادم الموديل (${label}) مزدحمة حالياً (503). جرّب موديلاً آخر أو أعد المحاولة بعد قليل.`
     };
   }
 
@@ -115,7 +126,7 @@ function formatStrictModelError(err: any, modelName: string): { status: number; 
   ) {
     return {
       status: 429,
-      message: `تم تجاوز الحد المسموح للطلبات على الموديل (${label}) حالياً. جرّب موديلاً آخر أو انتظر قليلاً.`
+      message: `تم تجاوز حصة الطلبات للموديل (${label}) حالياً (429): ${raw}`
     };
   }
 
@@ -128,7 +139,7 @@ function formatStrictModelError(err: any, modelName: string): { status: number; 
   ) {
     return {
       status: 400,
-      message: `الموديل (${label}) غير متوفر أو غير مدعوم حالياً. يرجى اختيار موديل آخر.`
+      message: `الموديل (${label}) غير متوفر أو غير مدعوم حالياً (${raw}). يرجى اختيار موديل آخر.`
     };
   }
 
@@ -137,17 +148,32 @@ function formatStrictModelError(err: any, modelName: string): { status: number; 
     lower.includes("403") ||
     lower.includes("api_key_invalid") ||
     lower.includes("invalid api key") ||
-    lower.includes("permission_denied")
+    lower.includes("permission_denied") ||
+    lower.includes("api key")
   ) {
     return {
       status: 401,
-      message: `مفتاح API غير صالح أو لا يملك صلاحية استخدام الموديل (${label}). يرجى مراجعة الإعدادات.`
+      message: `مفتاح API غير صالح أو يفتقر للصلاحية للموديل (${label}): ${raw}`
+    };
+  }
+
+  if (
+    lower.includes("fetch failed") ||
+    lower.includes("econnrefused") ||
+    lower.includes("etimedout") ||
+    lower.includes("timeout") ||
+    lower.includes("aborted") ||
+    lower.includes("network")
+  ) {
+    return {
+      status: 504,
+      message: `تعذر الاتصال بخادم المزوّد للموديل (${label}): ${raw}`
     };
   }
 
   return {
     status: 500,
-    message: `تعذر إتمام الطلب عبر الموديل (${label}): ${raw || "خطأ غير متوقع"}. يرجى تجربة موديل آخر.`
+    message: `خطأ من الموديل (${label}): ${raw || "فشل غير متوقع من الخادم"}`
   };
 }
 
@@ -9536,7 +9562,7 @@ When fixing an item:
    - وضع الأداة (isArticleMode): ضع قيمته true فقط وحصراً إذا كانت الكلمة الأمامية اسماً مفرداً في اللغة الألمانية (Single Noun) ويملك أداة تعريف (der/die/das/die-plural). أما إذا كانت البطاقة جملة كاملة أو عبارة أو تعبيراً، فضع إلزامياً isArticleMode = false.
    - الأداة الصحيحة (correctArticle): إذا كان isArticleMode يساوي true (للأسماء المفردة فقط)، حدد الأداة المناسبة بدقة بالغة: "der" للمذكر، "die" للمؤنث، "das" للمحايد، و "die-plural" للجمع. أما إذا كانت البطاقة جملة أو تعبيراً، فاجعل correctArticle دائماً نصاً فارغاً ""! أداة التعريف تُكتب فقط هنا للكلمات المفردة وممنوع تضمينها في frontText للكلمات المفردة!
    - صيغة الجمع (pluralText): الكلمة بصيغة الجمع مجردة بدون أداة أيضاً للأسماء المفردة (مثال: "Tische" وليس "die Tische").
-   - تلميح الترجمة (translationHint): تلميح مفيد قصير لمساعدة الطالب على الحل أو النطق (اختياري).
+   - الوصف البسيط (translationHint): وصف بسيط وقصير ومفيد للبطاقة (اختياري).
    - الصعوبة (difficulty): مستوى الصعوبة المناسب: 'easy' أو 'medium' أو 'hard'.
    - استعلام البحث عن صورة (imageSearchQuery): كلمة أو عبارة قصيرة جداً وبسيطة باللغة الإنجليزية تمثل الكلمة/المفهوم بصرياً للبحث عنها في محرك الصور (مثل: 'apple', 'germany', 'running', 'molecule', 'clock').
 
@@ -9559,21 +9585,21 @@ When fixing an item:
         customRules += `\n- يجب عليك توليد بالضبط ${requestedCardsCount} بطاقة تعليمية في مصفوفة cards. تذكر: العدد المطلوب هو ${requestedCardsCount} بطاقة بالضبط، ولا تقم بإنشاء أكثر أو أقل من هذا العدد حتى لو طلب المستخدم في نصه عدداً آخر. أهمل تماماً أي أرقام يذكرها المستخدم في البرومبت واعتمد فقط هذا الرقم المحدد وهو ${requestedCardsCount}.`;
       }
       if (descriptionMode === "on") {
-        customRules += "\n- يجب عليك دائماً وبشكل إلزامي كتابة وصف أو تلميح ترجمة وشرح (translationHint) غني ومفيد لكل بطاقة من البطاقات.";
+        customRules += "\n- يجب عليك دائماً وبشكل إلزامي كتابة وصف بسيط وقصير ومفيد (translationHint) لكل بطاقة من البطاقات.";
       } else if (descriptionMode === "off") {
-        customRules += "\n- ممنوع تماماً كتابة أي وصف أو تلميحات ترجمة. يجب أن تكون قيمة (translationHint) دائماً نصاً فارغاً \"\" لكل البطاقات.";
+        customRules += "\n- ممنوع تماماً كتابة أي وصف بسيط للبطاقات. يجب أن تكون قيمة (translationHint) دائماً نصاً فارغاً \"\" لكل البطاقات.";
       } else {
-        customRules += "\n- أضف تلميح ترجمة أو وصفاً (translationHint) عند الحاجة أو إذا كان مفيداً للبطاقة.";
+        customRules += "\n- أضف وصفاً بسيطاً وقصيراً (translationHint) عند الحاجة أو إذا كان مفيداً للبطاقة.";
       }
 
       if (germanArticlesMode !== "off") {
-        customRules += "\n- 🚨 قاعدة أدوات التعريف الألمانية (isArticleMode و correctArticle): طبّق بروتوكول الأدوات بدقة: \"der\" للمذكر، \"die\" للمؤنث، \"das\" للمحايد، و \"die-plural\" للأسماء التي تكون في frontText بحد ذاتها جمعاً. وللجمل ضع isArticleMode = false و correctArticle = ''.";
+        customRules += "\n- 🚨 قاعدة أدوات التعريف الألمانية التلقائية (isArticleMode و correctArticle): إذا كانت البطاقة باللغة الألمانية وكانت اسماً، طبّق بروتوكول الأدوات بدقة تلقائياً: \"der\" للمذكر، \"die\" للمؤنث، \"das\" للمحايد، و \"die-plural\" للأسماء التي تكون في frontText بحد ذاتها جمعاً. وللجمل أو اللغات غير الألمانية ضع isArticleMode = false و correctArticle = ''.";
       } else {
         customRules += "\n- ممنوع تماماً استخدام وضع أدوات التعريف الألمانية. يجب وضع (isArticleMode = false) and (correctArticle = \"\") لجميع البطاقات دون استثناء.";
       }
 
       if (germanPluralMode !== "off") {
-        customRules += "\n- 🚨 قاعدة صيغة الجمع الألمانية (pluralText و isPluralMode): لكل اسم ألماني مفرد (Single Noun) يجب حتماً توفير صيغة الجمع الصحيحة في حقل pluralText مجردة بدون أداة (مثل: 'Handys' أو 'Tische' أو 'Bücher') مع وضع isPluralMode = true، ولا تترك pluralText فارغاً لأي اسم مفرد! أما الجمل الكاملة فاجعل لها pluralText = \"\" و isPluralMode = false.";
+        customRules += "\n- 🚨 قاعدة صيغة الجمع الألمانية التلقائية (pluralText و isPluralMode): إذا كانت البطاقة اسماً ألمانياً مفرداً (Single German Noun) فوفّر تلقائياً صيغة الجمع الصحيحة في حقل pluralText مجردة بدون أداة (مثل: 'Handys' أو 'Tische' أو 'Bücher') مع وضع isPluralMode = true! أما الجمل الكاملة أو الكلمات غير الألمانية فاجعل لها pluralText = \"\" و isPluralMode = false.";
       } else {
         customRules += "\n- ممنوع تماماً استخدام صيغة الجمع الألمانية. يجب وضع (isPluralMode = false) و (pluralText = \"\") لجميع البطاقات دون استثناء.";
       }
@@ -9748,7 +9774,7 @@ ${transcriptText.trim()}
                         correctArticle: { type: Type.STRING, description: "The correct article 'der', 'die', 'das', or 'die-plural' if German article mode, otherwise empty" },
                         isPluralMode: { type: Type.BOOLEAN, description: "True if front text is a German noun and has a plural form" },
                         pluralText: { type: Type.STRING, description: "The correct plural form of the German noun, e.g., 'Tische' or empty if not applicable" },
-                        translationHint: { type: Type.STRING, description: "Short supportive translation hint or tip (optional)" },
+                        translationHint: { type: Type.STRING, description: "Simple short description for the card (optional)" },
                         difficulty: { type: Type.STRING, description: "Difficulty level: 'easy', 'medium', or 'hard'" },
                         imageSearchQuery: { type: Type.STRING, description: "A simple, descriptive single English noun or phrase to search for an image representing the concept (e.g. 'bicycle', 'apple', 'sun', 'running', 'sadness')." }
                       },
@@ -9764,16 +9790,27 @@ ${transcriptText.trim()}
           globalThis.fetch = originalFetch;
         }
 
+        const finishReason = response?.candidates?.[0]?.finishReason || response?.promptFeedback?.blockReason || "";
         const responseText = response.text;
-        rawModelResponseText = responseText;
-        if (!responseText) {
-          throw new Error("Empty response from Gemini API");
+        rawModelResponseText = responseText || "";
+        if (!responseText || !responseText.trim()) {
+          if (finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT" || finishReason === "BLOCKLIST") {
+            throw new Error(`تم حظر استجابة الموديل (${chosenGeminiModel}) بواسطة مرشح الأمان (${finishReason}).`);
+          }
+          if (finishReason === "MAX_TOKENS") {
+            throw new Error(`توقف الموديل (${chosenGeminiModel}) بسبب تجاوز الحد الأقصى لطول الرد (MAX_TOKENS). جرّب تقليل عدد البطاقات.`);
+          }
+          throw new Error(`أرجع الموديل (${chosenGeminiModel}) استجابة فارغة${finishReason ? ` (سبب التوقف: ${finishReason})` : ""}.`);
         }
 
         generatedData = safeExtractAndParseJSON(responseText, { folder: {}, cards: [] });
-        if (generatedData && Array.isArray(generatedData.cards)) {
-          generatedData.cards = generatedData.cards.map(sanitizeCardArticleAndPlural);
+        if (!generatedData || !Array.isArray(generatedData.cards) || generatedData.cards.length === 0) {
+          if (finishReason === "MAX_TOKENS") {
+            throw new Error(`انقطع رد الموديل (${chosenGeminiModel}) قبل اكتمال البطاقات بسبب طول الرد (MAX_TOKENS). جرّب تقليل عدد البطاقات.`);
+          }
+          throw new Error(`أرجع الموديل (${chosenGeminiModel}) رداً بدون بطاقات صالحة${finishReason && finishReason !== "STOP" ? ` (السبب: ${finishReason})` : ""}.`);
         }
+        generatedData.cards = generatedData.cards.map(sanitizeCardArticleAndPlural);
         const usageMetadata = response.usageMetadata || { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 };
         
         let geminiRateLimits: any = null;
@@ -9807,6 +9844,11 @@ ${transcriptText.trim()}
         globalRateLimitsCache.lastUpdated = new Date().toISOString();
 
         sendProgress("status", { message: "جاري تجهيز الصور..." });
+      }
+
+      if (!generatedData || !Array.isArray(generatedData.cards) || generatedData.cards.length === 0) {
+        const modelLabel = provider === "groq" ? "Groq Llama 3.3" : chosenGeminiModel;
+        throw new Error(`لم يُرجع الموديل (${modelLabel}) أي بطاقات صالحة في JSON.`);
       }
 
       // Automatically search for a relevant cover image for the folder if it exists
@@ -9975,11 +10017,11 @@ ${transcriptText.trim()}
       }
 
       if (modifyDescription) {
-        refinePrompt += `- تعديل وصف الترجمة والتلميحات (translationHint):\n`;
+        refinePrompt += `- تعديل الوصف البسيط للبطاقة (translationHint):\n`;
         if (descriptionIssue) {
           refinePrompt += `  * المشكلة في الوصف السابق: "${descriptionIssue}"\n`;
         }
-        refinePrompt += `  * التوجيهات لتوليد الوصف والتلميحات الجديدة: "${descriptionInstruction}"\n`;
+        refinePrompt += `  * التوجيهات لتوليد الوصف البسيط الجديد: "${descriptionInstruction}"\n`;
       }
 
       if (modifyImages) {
@@ -10128,13 +10170,23 @@ ${transcriptText.trim()}
           globalThis.fetch = originalFetch;
         }
 
+        const finishReason = response?.candidates?.[0]?.finishReason || response?.promptFeedback?.blockReason || "";
         const responseText = response.text;
-        rawModelResponseText = responseText;
-        if (!responseText) {
-          throw new Error("No response text received from Gemini");
+        rawModelResponseText = responseText || "";
+        if (!responseText || !responseText.trim()) {
+          if (finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT" || finishReason === "BLOCKLIST") {
+            throw new Error(`تم حظر استجابة الموديل (${chosenGeminiModel}) بواسطة مرشح الأمان (${finishReason}).`);
+          }
+          if (finishReason === "MAX_TOKENS") {
+            throw new Error(`توقف الموديل (${chosenGeminiModel}) بسبب تجاوز الحد الأقصى لطول الرد (MAX_TOKENS).`);
+          }
+          throw new Error(`أرجع الموديل (${chosenGeminiModel}) استجابة فارغة${finishReason ? ` (سبب التوقف: ${finishReason})` : ""}.`);
         }
 
         generatedData = safeExtractAndParseJSON(responseText, { cards: [] });
+        if (!generatedData || !Array.isArray(generatedData.cards) || generatedData.cards.length === 0) {
+          throw new Error(`أرجع الموديل (${chosenGeminiModel}) رداً بدون بطاقات معدلة صالحة${finishReason && finishReason !== "STOP" ? ` (السبب: ${finishReason})` : ""}.`);
+        }
         const usageMetadata = response.usageMetadata || { promptTokenCount: 0, candidatesTokenCount: 0, totalTokenCount: 0 };
         
         let geminiRateLimits: any = null;
@@ -12355,7 +12407,7 @@ ${structureDirective}
 - أداة التعريف (إن وجدت): "${cardArticle || 'غير محددة'}"
 - صيغة الجمع (إن وجدت): "${cardPlural || 'غير محددة'}"
 - الوجه الخلفي (الترجمة/المعنى): "${cardBack}"
-- التلميح والوصف: "${cardHint || 'لا يوجد'}"
+- الوصف: "${cardHint || 'لا يوجد'}"
 
 🛑 **قاعدة التركيز الحصري الصارمة (Strict Current Card Focus - منع الانتقال أو الاقتراح)**:
 - تركيزك الكامل والإلزامي هو على **البطاقة الحالية فقط ("${cardFront}")**.
@@ -12777,8 +12829,9 @@ ${structureDirective}
     }
   });
 
-  // Add a simple in-memory cache and rate-limit cooldown for DuckDuckGo search queries
+  // Add in-memory caches and rate-limit cooldown for DuckDuckGo search queries
   const ddgImageCache = new Map<string, any[]>();
+  const ddgVqdCache = new Map<string, { vqd: string; expiresAt: number }>();
   let ddgCooldownUntil = 0;
 
   // Helper to fetch live images from Wikimedia Commons when DDG or Pixabay rate limit/fail
@@ -12842,20 +12895,25 @@ ${structureDirective}
   }
 
   // Helper to fetch images strictly from DuckDuckGo with query variations and return top image and candidate list
-  async function fetchSingleImageFromDuckDuckGo(query: string, round: number): Promise<{ imageUrl: string; candidateUrls: string[] }> {
+  async function fetchSingleImageFromDuckDuckGo(
+    query: string,
+    round: number
+  ): Promise<{ imageUrl: string; candidateUrls: string[]; rateLimited?: boolean }> {
     if (!query || !query.trim()) return { imageUrl: "", candidateUrls: [] };
     const qOriginal = query.trim();
     // Round 1: Search exact original query. Round 2+: Clean articles and punctuation to improve recall
     const searchTarget = round === 1 ? qOriginal : cleanQueryForSearch(qOriginal, round >= 2 ? 2 : 1);
 
     const candidates: string[] = [];
+    let rateLimited = false;
 
     // Strictly DuckDuckGo: No fallback engines to preserve search engine credibility and fidelity
     if (Date.now() >= ddgCooldownUntil) {
       try {
-        const { hits } = await searchDuckDuckGoImages(searchTarget, "1");
-        if (hits && hits.length > 0) {
-          hits.forEach((h: any) => {
+        const res = await searchDuckDuckGoImages(searchTarget, "1");
+        if (res.rateLimited) rateLimited = true;
+        if (res.hits && res.hits.length > 0) {
+          res.hits.forEach((h: any) => {
             const u = h.largeImageURL || h.webformatURL || h.image || h.url;
             if (u && typeof u === "string" && u.startsWith("http") && !candidates.includes(u)) {
               candidates.push(u);
@@ -12866,24 +12924,47 @@ ${structureDirective}
     }
 
     const imageUrl = candidates.length > 0 ? candidates[0] : "";
-    return { imageUrl, candidateUrls: candidates.slice(0, 10) };
+    return { imageUrl, candidateUrls: candidates.slice(0, 10), rateLimited };
   }
 
   // Alias for backward compatibility
   const fetchSingleImageWithFallbacks = fetchSingleImageFromDuckDuckGo;
 
-  // Realistic Desktop User-Agents for Image Proxy
-  const DESKTOP_USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+  // Coherent Desktop Browser Profiles (matching UA with Sec-Ch-Ua to prevent DDG bot fingerprint mismatches)
+  interface BrowserProfile {
+    ua: string;
+    secChUa?: string;
+    platform?: string;
+  }
+  const DESKTOP_BROWSER_PROFILES: BrowserProfile[] = [
+    {
+      ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      secChUa: '"Chromium";v="126", "Google Chrome";v="126", "Not-A.Brand";v="8"',
+      platform: '"Windows"'
+    },
+    {
+      ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+    },
+    {
+      ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:127.0) Gecko/20100101 Firefox/127.0"
+    },
+    {
+      ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+      secChUa: '"Chromium";v="126", "Google Chrome";v="126", "Not-A.Brand";v="8"',
+      platform: '"macOS"'
+    }
   ];
+  let browserProfileCursor = 0;
+  function getNextBrowserProfile(): BrowserProfile {
+    const profile = DESKTOP_BROWSER_PROFILES[browserProfileCursor % DESKTOP_BROWSER_PROFILES.length];
+    browserProfileCursor++;
+    return profile;
+  }
   function getRandomUserAgent(): string {
-    return DESKTOP_USER_AGENTS[Math.floor(Math.random() * DESKTOP_USER_AGENTS.length)];
+    return DESKTOP_BROWSER_PROFILES[Math.floor(Math.random() * DESKTOP_BROWSER_PROFILES.length)].ua;
   }
 
-  // Pure Sequential Queue with Realistic Jitter Delay for Image Fetching
+  // Safe Adaptive AIMD Concurrent Queue (max 2 workers) with Batch Query Deduplication & Anti-Ban Pacing
   async function fetchBatchCardImages(
     cardItems: Array<{ index: number; card: any; query: string; imageUrl: string; candidateUrls?: string[] }>,
     sendProgress: (type: "status", data: { message: string; progress?: { current: number; total: number; cooldownSec?: number } }) => void,
@@ -12925,8 +13006,8 @@ ${structureDirective}
           progress: { current: currentFetched, total: totalCards }
         });
       } else {
-        // Brief breather between retry rounds
-        const cooldownSeconds = 3;
+        const remainingCooldownMs = Math.max(2000, ddgCooldownUntil - Date.now());
+        const cooldownSeconds = Math.ceil(remainingCooldownMs / 1000);
         for (let sec = cooldownSeconds; sec > 0; sec--) {
           sendProgress("status", {
             message: "إعادة محاولة الصور المتبقية...",
@@ -12936,40 +13017,96 @@ ${structureDirective}
         }
       }
 
-      const failedIndices: number[] = [];
-
-      // STRICT SEQUENTIAL QUEUE: Process card by card with randomized jitter (380ms - 620ms)
-      for (let i = 0; i < pendingIndices.length; i++) {
-        const idx = pendingIndices[i];
-        const item = cardItems[idx];
-        if (!item.query || !item.query.trim()) {
-          continue;
-        }
-
-        const frontLabel = (item.card?.frontText || item.query || "").trim();
-        sendProgress("status", {
-          message: frontLabel ? `جلب صورة: ${frontLabel}` : "جلب صور البطاقات...",
-          progress: { current: idx + 1, total: totalCards }
-        });
-
-        try {
-          const res = await fetchSingleImageFromDuckDuckGo(item.query, retryRound);
-          if (res.imageUrl) {
-            item.imageUrl = res.imageUrl;
-            item.candidateUrls = res.candidateUrls;
-          } else {
-            failedIndices.push(idx);
-          }
-        } catch (err) {
-          failedIndices.push(idx);
-        }
-
-        // Apply realistic jitter delay between successive requests to prevent anti-bot detection
-        if (i < pendingIndices.length - 1) {
-          const jitterMs = Math.floor(Math.random() * 240) + 380; // 380ms - 620ms
-          await new Promise((r) => setTimeout(r, jitterMs));
+      // Deduplicate identical queries within the same round so each unique query is fetched once
+      const queryGroups = new Map<string, { query: string; indices: number[] }>();
+      for (const idx of pendingIndices) {
+        const rawQ = (cardItems[idx].query || "").trim();
+        if (!rawQ) continue;
+        const normalizedKey = (retryRound === 1 ? rawQ : cleanQueryForSearch(rawQ, retryRound >= 2 ? 2 : 1)).toLowerCase();
+        const existingGroup = queryGroups.get(normalizedKey);
+        if (existingGroup) {
+          existingGroup.indices.push(idx);
+        } else {
+          queryGroups.set(normalizedKey, { query: rawQ, indices: [idx] });
         }
       }
+
+      const uniqueGroups = Array.from(queryGroups.values());
+      const failedIndices: number[] = [];
+      let nextGroupIdx = 0;
+      let aimdConcurrency = retryRound === 1 ? 2 : 1;
+      let consecutiveClean = 0;
+      let backoffUntil = 0;
+      let progressCompleted = cardItems.filter((item) => Boolean(item.imageUrl)).length;
+
+      const maxWorkers = 2;
+      const runWorker = async (workerSlot: number) => {
+        // Stagger second worker so requests never hit DuckDuckGo simultaneously
+        if (workerSlot > 0) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+
+        while (true) {
+          while (workerSlot >= aimdConcurrency && nextGroupIdx < uniqueGroups.length) {
+            await new Promise((r) => setTimeout(r, 180));
+          }
+
+          const waitUntil = Math.max(backoffUntil, ddgCooldownUntil);
+          if (waitUntil > Date.now()) {
+            await new Promise((r) => setTimeout(r, waitUntil - Date.now()));
+          }
+
+          const myIdx = nextGroupIdx++;
+          if (myIdx >= uniqueGroups.length) break;
+
+          const group = uniqueGroups[myIdx];
+          const primaryItem = cardItems[group.indices[0]];
+          const frontLabel = (primaryItem.card?.frontText || group.query || "").trim();
+
+          try {
+            const res = await fetchSingleImageFromDuckDuckGo(group.query, retryRound);
+            if (res.rateLimited) {
+              // Drop immediately to 1 worker and back off gently so DuckDuckGo sliding window cools down
+              aimdConcurrency = 1;
+              consecutiveClean = 0;
+              backoffUntil = Math.max(backoffUntil, Date.now() + 3000);
+            } else {
+              consecutiveClean++;
+              if (consecutiveClean >= 8 && aimdConcurrency < 2) {
+                aimdConcurrency = 2;
+                consecutiveClean = 0;
+              }
+            }
+
+            if (res.imageUrl) {
+              for (const cIdx of group.indices) {
+                cardItems[cIdx].imageUrl = res.imageUrl;
+                cardItems[cIdx].candidateUrls = res.candidateUrls;
+              }
+              progressCompleted += group.indices.length;
+            } else {
+              failedIndices.push(...group.indices);
+            }
+          } catch {
+            failedIndices.push(...group.indices);
+          }
+
+          sendProgress("status", {
+            message: frontLabel ? `جلب صورة: ${frontLabel}` : "جلب صور البطاقات...",
+            progress: { current: Math.min(progressCompleted, totalCards), total: totalCards }
+          });
+
+          // Safe randomized pacing per worker (240ms - 380ms) keeps 2 workers comfortably under DDG rate limit
+          if (nextGroupIdx < uniqueGroups.length) {
+            const jitterMs = Math.floor(Math.random() * 140) + 240;
+            await new Promise((r) => setTimeout(r, jitterMs));
+          }
+        }
+      };
+
+      await Promise.all(
+        Array.from({ length: Math.min(maxWorkers, uniqueGroups.length) }, (_, slot) => runWorker(slot))
+      );
 
       pendingIndices = failedIndices;
 
@@ -12986,13 +13123,17 @@ ${structureDirective}
     });
   }
 
-  // Helper to fetch keyless DuckDuckGo images with proper pagination, retries, realistic browser client-hints, and caching
-  async function searchDuckDuckGoImages(q: string, page: string = "1", offsetParam?: string): Promise<{ hits: any[]; nextOffset?: number }> {
+  // Helper to fetch keyless DuckDuckGo images with VQD caching, UA rotation, rate-limit detection, and result caching
+  async function searchDuckDuckGoImages(
+    q: string,
+    page: string = "1",
+    offsetParam?: string
+  ): Promise<{ hits: any[]; nextOffset?: number; rateLimited?: boolean }> {
     if (!q || !q.trim()) return { hits: [] };
 
-    // If DuckDuckGo has been recently rate-limited, bypass quietly
+    // If DuckDuckGo has been recently rate-limited globally, bypass quietly
     if (Date.now() < ddgCooldownUntil) {
-      return { hits: [] };
+      return { hits: [], rateLimited: true };
     }
 
     const pageNum = parseInt(page) || 1;
@@ -13001,76 +13142,95 @@ ${structureDirective}
       offset = (pageNum - 1) * 30;
     }
 
-    const cacheKey = `${q.trim().toLowerCase()}_page_${pageNum}_offset_${offset}`;
+    const normalizedQ = q.trim().toLowerCase();
+    const cacheKey = `${normalizedQ}_page_${pageNum}_offset_${offset}`;
     if (ddgImageCache.has(cacheKey)) {
       return { hits: ddgImageCache.get(cacheKey) || [], nextOffset: undefined };
     }
 
     try {
-      const searchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`;
-      const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-      const response = await fetch(searchUrl, {
-        headers: {
-          "User-Agent": userAgent,
-          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-          "Sec-Ch-Ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
-          "Sec-Ch-Ua-Mobile": "?0",
-          "Sec-Ch-Ua-Platform": '"Windows"',
-          "Sec-Fetch-Dest": "document",
-          "Sec-Fetch-Mode": "navigate",
-          "Sec-Fetch-Site": "none",
-          "Sec-Fetch-User": "?1",
-          "Upgrade-Insecure-Requests": "1"
-        },
-        signal: AbortSignal.timeout(6000)
-      });
-      
-      if (!response.ok) {
-        if (response.status === 403 || response.status === 429) {
-          ddgCooldownUntil = Date.now() + 60000;
+      const profile = getNextBrowserProfile();
+      let vqd = "";
+      const cachedVqd = ddgVqdCache.get(normalizedQ);
+      if (cachedVqd && cachedVqd.expiresAt > Date.now()) {
+        vqd = cachedVqd.vqd;
+      }
+
+      if (!vqd) {
+        const searchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`;
+        const htmlHeaders: Record<string, string> = {
+          "User-Agent": profile.ua,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9"
+        };
+        if (profile.secChUa) {
+          htmlHeaders["Sec-Ch-Ua"] = profile.secChUa;
+          htmlHeaders["Sec-Ch-Ua-Mobile"] = "?0";
+          htmlHeaders["Sec-Ch-Ua-Platform"] = profile.platform || '"Windows"';
         }
-        return { hits: [] };
+        const response = await fetch(searchUrl, {
+          headers: htmlHeaders,
+          signal: AbortSignal.timeout(4500)
+        });
+
+        if (response.status === 202 || response.status === 403 || response.status === 429) {
+          if (response.status === 403 || response.status === 429) {
+            ddgCooldownUntil = Date.now() + 8000;
+          }
+          return { hits: [], rateLimited: true };
+        }
+
+        if (!response.ok) {
+          return { hits: [] };
+        }
+
+        const html = await response.text();
+        const match = html.match(/vqd\s*=\s*["']([^"']+)["']/i) ||
+                      html.match(/vqd\s*:\s*["']([^"']+)["']/i) ||
+                      html.match(/vqd=([^&"'\s)]+)/i);
+        if (!match) {
+          return { hits: [] };
+        }
+        vqd = match[1];
       }
-      
-      const html = await response.text();
-      const match = html.match(/vqd\s*=\s*["']([^"']+)["']/i) || 
-                    html.match(/vqd\s*:\s*["']([^"']+)["']/i) ||
-                    html.match(/vqd=([^&"'\s)]+)/i);
-      if (!match) {
-        return { hits: [] };
-      }
-      
-      const vqd = match[1];
+
       // Only include offset param when offset > 0 to avoid DDG 403 bot detection on s=0
       const sParam = offset > 0 ? `&s=${offset}` : "";
       const apiUrl = `https://duckduckgo.com/i.js?l=wt-wt&o=json&q=${encodeURIComponent(q)}&vqd=${vqd}&f=,,,${sParam}&p=1`;
+      const apiHeaders: Record<string, string> = {
+        "User-Agent": profile.ua,
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`
+      };
+      if (profile.secChUa) {
+        apiHeaders["Sec-Ch-Ua"] = profile.secChUa;
+        apiHeaders["Sec-Ch-Ua-Mobile"] = "?0";
+        apiHeaders["Sec-Ch-Ua-Platform"] = profile.platform || '"Windows"';
+      }
       const apiResponse = await fetch(apiUrl, {
-        headers: {
-          "User-Agent": userAgent,
-          "Accept": "application/json, text/javascript, */*; q=0.01",
-          "Accept-Language": "en-US,en;q=0.9",
-          "Referer": `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`,
-          "Sec-Ch-Ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
-          "Sec-Ch-Ua-Mobile": "?0",
-          "Sec-Ch-Ua-Platform": '"Windows"',
-          "Sec-Fetch-Dest": "empty",
-          "Sec-Fetch-Mode": "cors",
-          "Sec-Fetch-Site": "same-origin",
-          "X-Requested-With": "XMLHttpRequest"
-        },
-        signal: AbortSignal.timeout(6000)
+        headers: apiHeaders,
+        signal: AbortSignal.timeout(4500)
       });
-      
-      if (!apiResponse.ok) {
+
+      if (apiResponse.status === 202 || apiResponse.status === 403 || apiResponse.status === 429) {
+        ddgVqdCache.delete(normalizedQ);
         if (apiResponse.status === 403 || apiResponse.status === 429) {
-          ddgCooldownUntil = Date.now() + 60000;
+          ddgCooldownUntil = Date.now() + 8000;
         }
+        return { hits: [], rateLimited: true };
+      }
+
+      if (!apiResponse.ok) {
+        ddgVqdCache.delete(normalizedQ);
         return { hits: [] };
       }
-      
+
       const data = await apiResponse.json().catch(() => null);
       if (data && data.results && Array.isArray(data.results) && data.results.length > 0) {
+        // Cache active vqd token for 5 minutes for fast pagination/lookups
+        ddgVqdCache.set(normalizedQ, { vqd, expiresAt: Date.now() + 5 * 60 * 1000 });
+
         let nextOffset: number | undefined;
         if (data.next) {
           const matchS = data.next.match(/[?&]s=([0-9]+)/);
@@ -13078,7 +13238,7 @@ ${structureDirective}
             nextOffset = parseInt(matchS[1]);
           }
         }
-        
+
         if (nextOffset === undefined || nextOffset <= offset) {
           nextOffset = offset + data.results.length;
         }
@@ -13099,7 +13259,7 @@ ${structureDirective}
 
         return { hits, nextOffset };
       }
-      
+
       return { hits: [] };
     } catch (err) {
       return { hits: [] };
@@ -13180,12 +13340,17 @@ ${structureDirective}
 
     try {
       const userAgent = getRandomUserAgent();
+      let refererOrigin = "";
+      try {
+        refererOrigin = `${new URL(targetUrl).origin}/`;
+      } catch {}
       const response = await fetch(targetUrl, {
         headers: {
           "User-Agent": userAgent,
-          "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+          "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+          ...(refererOrigin ? { "Referer": refererOrigin } : {})
         },
-        signal: AbortSignal.timeout(6000)
+        signal: AbortSignal.timeout(5000)
       });
 
       if (!response.ok) {

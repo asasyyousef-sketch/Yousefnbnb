@@ -7,7 +7,6 @@ import {
   Loader2, 
   Volume2, 
   Folder, 
-  Layers, 
   BookOpen, 
   ChevronRight, 
   Trash2, 
@@ -16,7 +15,6 @@ import {
   X, 
   AlertCircle,
   Play,
-  FileText,
   Image as ImageIcon,
   Image,
   Maximize2,
@@ -50,8 +48,6 @@ import {
 import { Folder as FolderType, Flashcard, getSafeImageStyle, TranscriptDocument, getCardSearchQuery, sanitizeCardArticleAndSentence, cleanImageSearchQuery, isGermanSentence, isImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard } from "../types";
 import { ImageWithSkeleton, brokenImagesSet } from "./ReviewSession";
 import { speakClient, EditCardModal, ImagePickerModal, preloadImage } from "./Modals";
-import { BrowseCard } from "./BrowseCard";
-import { motion, AnimatePresence } from "motion/react";
 import { CodeViewer } from "./CodeViewer";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
 
@@ -318,45 +314,21 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   onTrashAiFolder,
   onTrashAiCard,
   onTrashAiCards,
-  onToggleSidebar,
-  transcripts = [],
-  initialSelectedTranscriptId = null,
-  onClearInitialSelectedTranscriptId
+  onToggleSidebar
 }) => {
   const [prompt, setPrompt] = useState("");
-  const [selectedTranscriptId, setSelectedTranscriptId] = useState<string>(() => {
-    return initialSelectedTranscriptId || "";
-  });
-
-  // Synchronize initial selection if passed from parent
-  useEffect(() => {
-    if (initialSelectedTranscriptId) {
-      setSelectedTranscriptId(initialSelectedTranscriptId);
-    }
-  }, [initialSelectedTranscriptId]);
-
-  // Pre-fill prompt if a transcript is selected and prompt is empty
-  useEffect(() => {
-    if (selectedTranscriptId && transcripts && transcripts.length > 0) {
-      const found = transcripts.find(t => t.id === selectedTranscriptId);
-      if (found && !prompt) {
-        setPrompt(`استخرج أهم المفردات والمفاهيم والأسئلة الدراسية من وثيقة التفريغ: ${found.title}`);
-      }
-    }
-  }, [selectedTranscriptId, transcripts]);
 
   const [cardsCount, setCardsCount] = useState<number | "auto">("auto");
   const [frontInstructions, setFrontInstructions] = useState("");
   const [backInstructions, setBackInstructions] = useState("");
   const [descInstructions, setDescInstructions] = useState("");
   const [imageInstructions, setImageInstructions] = useState("");
-  const [descriptionMode, setDescriptionMode] = useState<"on" | "off" | "auto">("auto");
-  const [imagesMode, setImagesMode] = useState<"on" | "off" | "auto">("auto");
+  const [descriptionMode, setDescriptionMode] = useState<"on" | "off" | "auto">("on");
+  const [imagesMode, setImagesMode] = useState<"on" | "off" | "auto">("on");
   const [germanArticlesMode, setGermanArticlesMode] = useState<"on" | "off" | "auto">("auto");
   const [germanPluralMode, setGermanPluralMode] = useState<"on" | "off" | "auto">("auto");
   const [germanPluralInstruction, setGermanPluralInstruction] = useState("");
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
-  const [advancedTab, setAdvancedTab] = useState<"general" | "smart" | "german">("general");
   const [cardPluralToggle, setCardPluralToggle] = useState<Record<string, boolean>>({});
   const [customFolderName, setCustomFolderName] = useState("");
   const [customFolderDesc, setCustomFolderDesc] = useState("");
@@ -376,23 +348,12 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   const [newPresetName, setNewPresetName] = useState("");
   const [activePresetId, setActivePresetId] = useState<string>("");
 
-  // Quick Single-Card Add & Open-Folder Card Filter (secondary)
+  // Quick Single-Card Add (secondary)
   const [showQuickAddCard, setShowQuickAddCard] = useState(false);
   const [quickAddInput, setQuickAddInput] = useState("");
   const [quickAddLoading, setQuickAddLoading] = useState(false);
   const [quickAddError, setQuickAddError] = useState<string | null>(null);
-  const [cardFilterMode, setCardFilterMode] = useState<"all" | "no_image" | "has_article">("all");
-  const [cardSearchQuery, setCardSearchQuery] = useState("");
   
-  // Image Fetching & Storage Options States
-  const [primaryImageTiming, setPrimaryImageTiming] = useState<"auto_after_ai" | "manual_download">(() => {
-    try {
-      return (localStorage.getItem("settings_primary_image_timing") as any) || "auto_after_ai";
-    } catch {
-      return "auto_after_ai";
-    }
-  });
-
   const getCardQueryTerm = React.useCallback((card: { frontText?: string; backText?: string; imageSearchQuery?: string }) => {
     return getCardSearchQuery(card);
   }, []);
@@ -456,14 +417,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   const constructFullExternalPrompt = (userPrompt: string): string => {
     const isAuto = cardsCount === "auto";
     const requestedCardsCount = typeof cardsCount === "number" ? Math.min(Math.max(cardsCount, 1), 50) : 10;
-    
-    let transcriptText = "";
-    if (selectedTranscriptId && transcripts && transcripts.length > 0) {
-      const found = transcripts.find(t => t.id === selectedTranscriptId);
-      if (found) {
-        transcriptText = found.segments.map(s => s.text).join(" ");
-      }
-    }
 
     let promptText = `أنت مساعد ذكي متخصص في توليد البطاقات التعليمية (Flashcards) والمجلدات لمساعدة الطلاب على الدراسة والمذاكرة بذكاء (StudySmarter).
 تلقيت طلباً بلغة عربية لإنشاء بطاقات تعليمية موضوعها: "${userPrompt.trim() || 'موضوع تعليمي عام'}"
@@ -488,7 +441,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       "isPluralMode": true,
       "pluralText": "Handys",
       "pluralLang": "de",
-      "translationHint": "تلميح: داس هاندي",
+      "translationHint": "وصف بسيط: جهاز إلكتروني محمول للاتصال",
       "difficulty": "medium",
       "imageSearchQuery": "modern smartphone photo"
     },
@@ -500,7 +453,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       "isPluralMode": true,
       "pluralText": "Kinder",
       "pluralLang": "de",
-      "translationHint": "اسم جمع: دي كيندر (أداة الجمع die-plural)",
+      "translationHint": "وصف بسيط: اسم جمع لكلمة طفل",
       "difficulty": "easy",
       "imageSearchQuery": "group of happy children playing"
     },
@@ -512,7 +465,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       "isPluralMode": false,
       "pluralText": "",
       "pluralLang": "de",
-      "translationHint": "جملة كاملة بأداتها",
+      "translationHint": "وصف بسيط: جملة قصيرة تصف الكتاب",
       "difficulty": "easy",
       "imageSearchQuery": "open book on desk"
     }
@@ -529,7 +482,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     }
 
     if (descriptionMode === "on") {
-      promptText += `- يجب كتابة وصف/تلميح translationHint مفيد لكل بطاقة.\n`;
+      promptText += `- يجب كتابة وصف بسيط وقصير (translationHint) مفيد لكل بطاقة.\n`;
     } else if (descriptionMode === "off") {
       promptText += `- اجعل حقل translationHint دائماً نصاً فارغاً "".\n`;
     }
@@ -578,7 +531,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       promptText += `- تعليمات الوجه الخلفي: ${backInstructions.trim()}\n`;
     }
     if (descInstructions.trim()) {
-      promptText += `- تعليمات التلميح/الوصف: ${descInstructions.trim()}\n`;
+      promptText += `- تعليمات الوصف البسيط: ${descInstructions.trim()}\n`;
     }
     if (imageInstructions.trim()) {
       promptText += `- تعليمات كلمات بحث الصور والنمط المطلوب: ${imageInstructions.trim()}\n`;
@@ -594,10 +547,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     }
     if (folderDescCondition.trim()) {
       promptText += `- شروط وصف المجلد: ${folderDescCondition.trim()}\n`;
-    }
-
-    if (transcriptText.trim()) {
-      promptText += `\n⚠️ نص التفريغ المصاحب المرفق (spT):\n"""\n${transcriptText.trim()}\n"""\n`;
     }
 
     promptText += `\nرجاءً أرجِع فقط كود JSON صريح ومباشر بدون أي مقدمات أو شروحات نصية خارجية.`;
@@ -891,8 +840,8 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       });
 
       // 2. Fetch Card Images via Centralized Unified Image Fetcher & Downloader
-      if (imagesMode !== "off" && primaryImageTiming === "auto_after_ai") {
-        setLoadingStatus("تم استيراد كود JSON بنجاح! جاري التوليد والجلب التلقائي الموحد للصور والروابط...");
+      if (imagesMode !== "off") {
+        setLoadingStatus("تم استيراد كود JSON بنجاح! جاري التوليد والجلب التلقائي الموحد للصور الأساسية والروابط...");
         await handleUnifiedImageFetchAndDownload(newCards, folderId);
       }
 
@@ -931,7 +880,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
   const headerMoreMenuRef = useRef<HTMLDivElement>(null);
   const [showFolderMoreMenu, setShowFolderMoreMenu] = useState(false);
   const folderMoreMenuRef = useRef<HTMLDivElement>(null);
-  const [showFolderPromptBar, setShowFolderPromptBar] = useState(false);
   const [isFolderSelectMode, setIsFolderSelectMode] = useState(false);
 
   useEffect(() => {
@@ -1335,19 +1283,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     message: string;
   } | null>(null);
 
-  // Interactive Review Mode State
-  const [reviewMode, setReviewMode] = useState(false);
-  const [currentReviewIndex, setCurrentReviewIndex] = useState(0);
-  const [reviewFlipped, setReviewFlipped] = useState(false);
-  const [reviewDirection, setReviewDirection] = useState(0);
-
-  // Import Dialog State
-  const [showImportDialog, setShowImportDialog] = useState(false);
-  const [importTargetMode, setImportTargetMode] = useState<"new" | "existing">("new");
-  const [selectedExistingFolderId, setSelectedExistingFolderId] = useState("");
-  const [parentFolderIdForNew, setParentFolderIdForNew] = useState("");
-  const [customImportName, setCustomImportName] = useState("");
-
   // AI Batch Refinement/Modification States
   const [showRefinePanel, setShowRefinePanel] = useState(false);
   const [refineModifyDescription, setRefineModifyDescription] = useState(false);
@@ -1379,31 +1314,15 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
 
   const activeAiFolder = aiFolders.find(f => f.id === activeAiFolderId);
   const folderCards = aiCards.filter(c => c.folderId === activeAiFolderId);
-  const filteredFolderCards = folderCards.filter((card) => {
-    if (cardFilterMode === "no_image" && card.frontImage) return false;
-    if (cardFilterMode === "has_article" && (!card.isArticleMode || !card.correctArticle)) return false;
-    if (cardSearchQuery.trim()) {
-      const q = cardSearchQuery.trim().toLowerCase();
-      const matchFront = (card.frontText || "").toLowerCase().includes(q);
-      const matchBack = (card.backText || "").toLowerCase().includes(q);
-      const matchHint = (card.translationHint || "").toLowerCase().includes(q);
-      const matchPlural = (card.pluralText || "").toLowerCase().includes(q);
-      if (!matchFront && !matchBack && !matchHint && !matchPlural) return false;
-    }
-    return true;
-  });
 
   // Synchronize options when active folder changes
   useEffect(() => {
-    setCardFilterMode("all");
-    setCardSearchQuery("");
     setShowQuickAddCard(false);
     setQuickAddInput("");
     setQuickAddError(null);
     setShowSavePresetInput(false);
 
     if (activeAiFolder) {
-      setCustomImportName(activeAiFolder.name);
       setDescriptionMode(activeAiFolder.descriptionMode || "auto");
       setImagesMode(activeAiFolder.imagesMode || "auto");
       setGermanArticlesMode(activeAiFolder.germanArticlesMode || "auto");
@@ -1413,9 +1332,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       setBackInstructions(activeAiFolder.backInstructions || "");
       setDescInstructions(activeAiFolder.descInstructions || "");
       setImageInstructions(activeAiFolder.imageInstructions || "");
-      // Auto-select all cards in active folder
-      setSelectedCardIds(aiCards.filter(c => c.folderId === activeAiFolder.id).map(c => c.id));
-      setShowImportDialog(false);
+      setSelectedCardIds([]);
       
       // Reset refinement states
       setShowRefinePanel(false);
@@ -1428,10 +1345,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       setRefineFrontTextInstruction("");
       setRefineModifyBackText(false);
       setRefineBackTextInstruction("");
-    } else {
-      setReviewMode(false);
-      setCurrentReviewIndex(0);
-      setReviewFlipped(false);
     }
   }, [activeAiFolderId]);
 
@@ -1485,16 +1398,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     germanPluralInstruction
   ]);
 
-  // Set default existing folder if available
-  useEffect(() => {
-    if (folders.length > 0 && !selectedExistingFolderId) {
-      setSelectedExistingFolderId(folders[0].id);
-    }
-  }, [folders]);
-
   const readNdjson = async (
     response: Response,
-    onStatus: (msg: string, progress?: { current: number; total: number; cooldownSec?: number }) => void,
+    onStatus?: (msg: string, progress?: { current: number; total: number; cooldownSec?: number }) => void,
     onRawChunk?: (text: string) => void
   ) => {
     const reader = response.body?.getReader();
@@ -1525,28 +1431,50 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
 
         for (const line of lines) {
           if (!line.trim()) continue;
+          let chunk: any = null;
           try {
-            const chunk = JSON.parse(line);
-            if (chunk.type === "status") {
-              onStatus(chunk.message, chunk.progress);
-            } else if (chunk.type === "complete") {
-              finalData = chunk.data;
-              if (chunk.rawModelResponse) {
-                rawModelResponse = chunk.rawModelResponse;
-              }
-              if (chunk.usage) {
-                finalUsage = chunk.usage;
-                accumulateUsage(chunk.usage);
-              }
-            } else if (chunk.type === "error") {
-              throw new Error(chunk.error);
+            chunk = JSON.parse(line);
+          } catch (parseErr) {
+            console.error("Error parsing stream chunk:", parseErr, line);
+            continue;
+          }
+
+          if (chunk.type === "status") {
+            onStatus?.(chunk.message, chunk.progress);
+          } else if (chunk.type === "complete") {
+            finalData = chunk.data;
+            if (chunk.rawModelResponse) {
+              rawModelResponse = chunk.rawModelResponse;
             }
-          } catch (err) {
-            console.error("Error parsing stream chunk:", err);
-            const errMsg = (err as Error).message || "";
-            if (errMsg.includes("failed") || errMsg.includes("error") || errMsg.includes("فشل") || errMsg.includes("Gemini") || errMsg.toLowerCase().includes("limit") || errMsg.toLowerCase().includes("rate")) {
-              throw err;
+            if (chunk.usage) {
+              finalUsage = chunk.usage;
+              accumulateUsage(chunk.usage);
             }
+          } else if (chunk.type === "error") {
+            throw new Error(chunk.error || chunk.message || "حدث خطأ غير متوقع من الخادم.");
+          }
+        }
+      }
+
+      if (buffer.trim()) {
+        let lastChunk: any = null;
+        try {
+          lastChunk = JSON.parse(buffer.trim());
+        } catch (parseErr) {
+          console.error("Error parsing trailing stream chunk:", parseErr, buffer);
+        }
+        if (lastChunk) {
+          if (lastChunk.type === "status") {
+            onStatus?.(lastChunk.message, lastChunk.progress);
+          } else if (lastChunk.type === "complete") {
+            finalData = lastChunk.data;
+            if (lastChunk.rawModelResponse) rawModelResponse = lastChunk.rawModelResponse;
+            if (lastChunk.usage) {
+              finalUsage = lastChunk.usage;
+              accumulateUsage(lastChunk.usage);
+            }
+          } else if (lastChunk.type === "error") {
+            throw new Error(lastChunk.error || lastChunk.message || "حدث خطأ غير متوقع من الخادم.");
           }
         }
       }
@@ -1577,7 +1505,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         extraInstructionsList.push(`- بالنسبة للوجه الخلفي للبطاقات (backText): ${backInstructions.trim()}`);
       }
       if (descInstructions.trim()) {
-        extraInstructionsList.push(`- بالنسبة للوصف أو تلميحات الترجمة والمساعدة (translationHint): ${descInstructions.trim()}`);
+        extraInstructionsList.push(`- بالنسبة للوصف البسيط للبطاقة (translationHint): ${descInstructions.trim()}`);
       }
       if (imageInstructions.trim()) {
         extraInstructionsList.push(`- بالنسبة للكلمة الدليليلة للبحث عن الصور (imageSearchQuery) للبطاقات وغلاف المجلد: ${imageInstructions.trim()}`);
@@ -1595,15 +1523,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         ? localStorage.getItem("settings_groq_api_key") || ""
         : localStorage.getItem("settings_gemini_api_key") || "";
 
-      // Compile selected transcript text if any
-      let transcriptText = "";
-      if (selectedTranscriptId && transcripts && transcripts.length > 0) {
-        const found = transcripts.find(t => t.id === selectedTranscriptId);
-        if (found) {
-          transcriptText = found.segments.map(s => s.text).join(" ");
-        }
-      }
-
       const requestPayload = { 
         prompt: finalPromptToSend,
         customApiKey: customApiKey || undefined,
@@ -1618,8 +1537,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         customFolderDesc: customFolderDesc.trim() || undefined,
         folderDescMode,
         folderDescCondition: folderDescCondition.trim() || undefined,
-        cardsCount: cardsCount,
-        transcriptText: transcriptText || undefined
+        cardsCount: cardsCount
       };
       rawReqBody = JSON.stringify(requestPayload, null, 2);
 
@@ -1723,7 +1641,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         const responseSummary = `مجلد: ${data.folder?.name || "مجلد ذكي مؤقت"} (${data.folder?.description || ""})
 البطاقات المولدة (${data.cards?.length || 0} بطاقة):
 ` + (data.cards || []).map((c: any, i: number) => {
-  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | تلميح: "${c.translationHint}"` : ""}`;
+  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | وصف: "${c.translationHint}"` : ""}`;
 }).join("\n");
 
         logAiRequest({
@@ -1746,12 +1664,12 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         setDescInstructions("");
         fetchUsageStats();
 
-        if (imagesMode !== "off" && primaryImageTiming === "auto_after_ai") {
-          setLoadingStatus("تم استلام استجابة الذكاء الاصطناعي بنجاح! جاري التوليد والجلب التلقائي للصور الأساسية والروابط الآن...");
+        if (imagesMode !== "off") {
+          setLoadingStatus("تم استلام استجابة الذكاء الاصطناعي بنجاح! جاري جلب وحفظ الصور الأساسية...");
           await handleUnifiedImageFetchAndDownload(newCards, folderId);
         }
       } else {
-        throw new Error("لم يتمكن الذكاء الاصطناعي من صياغة بطاقات. يرجى تجربة برومبت مختلف.");
+        throw new Error("انقطع الاتصال بالخادم أو أرجع الخادم رداً خالياً بدون بيانات.");
       }
     } catch (err) {
       console.error(err);
@@ -1804,7 +1722,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         extraInstructionsList.push(`- بالنسبة للوجه الخلفي للبطاقات (backText): ${activeAiFolder.backInstructions.trim()}`);
       }
       if (activeAiFolder.descInstructions?.trim()) {
-        extraInstructionsList.push(`- بالنسبة للوصف أو تلميحات الترجمة والمساعدة (translationHint): ${activeAiFolder.descInstructions.trim()}`);
+        extraInstructionsList.push(`- بالنسبة للوصف البسيط للبطاقة (translationHint): ${activeAiFolder.descInstructions.trim()}`);
       }
       if (activeAiFolder.imageInstructions?.trim()) {
         extraInstructionsList.push(`- بالنسبة للكلمة الدليليلة للبحث عن الصور (imageSearchQuery) للبطاقات وغلاف المجلد: ${activeAiFolder.imageInstructions.trim()}`);
@@ -1905,7 +1823,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         // Log successful request
         const responseSummary = `تم توليد وجبة إضافية من البطاقات (${newCards.length} بطاقة):
 ` + newCards.map((c: any, i: number) => {
-  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | تلميح: "${c.translationHint}"` : ""}`;
+  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | وصف: "${c.translationHint}"` : ""}`;
 }).join("\n");
 
         logAiRequest({
@@ -1921,18 +1839,16 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawResponseBody: rawResBody
         });
 
-        // Auto select newly added cards
-        setSelectedCardIds(prev => [...prev, ...newCards.map(c => c.id)]);
         setNextBatchDirection("");
         setShowNextBatchDirection(false);
         fetchUsageStats();
 
-        if (activeAiFolder.imagesMode !== "off" && primaryImageTiming === "auto_after_ai") {
-          setLoadingStatus("تم استلام الوجبة الإضافية بنجاح! جاري التوليد والجلب التلقائي للصور الأساسية والروابط الآن...");
+        if (activeAiFolder.imagesMode !== "off") {
+          setLoadingStatus("تم استلام الوجبة الإضافية بنجاح! جاري جلب وحفظ الصور الأساسية...");
           await handleUnifiedImageFetchAndDownload(newCards, activeAiFolder.id);
         }
       } else {
-        throw new Error("لم يقم الذكاء الاصطناعي بإرجاع بطاقات إضافية جديدة. يبدو أنك استنفدت جميع المفاهيم!");
+        throw new Error("انقطع الاتصال بالخادم أو لم يُرجع الموديل بطاقات في الوجبة الإضافية.");
       }
     } catch (err) {
       console.error(err);
@@ -1993,15 +1909,15 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     }
     setFrontInstructions(preset.frontInstructions || "");
     setBackInstructions(preset.backInstructions || "");
-    setFolderDescMode(preset.folderDescMode || "auto");
-    setFolderDescCondition(preset.folderDescCondition || "");
-    setDescriptionMode(preset.descriptionMode || "auto");
+    setFolderDescMode("auto");
+    setFolderDescCondition("");
+    setDescriptionMode("on");
     setDescInstructions(preset.descInstructions || "");
-    setImagesMode(preset.imagesMode || "auto");
+    setImagesMode("on");
     setImageInstructions(preset.imageInstructions || "");
-    setGermanArticlesMode(preset.germanArticlesMode || "auto");
-    setGermanPluralMode(preset.germanPluralMode || "auto");
-    setGermanPluralInstruction(preset.germanPluralInstruction || "");
+    setGermanArticlesMode("auto");
+    setGermanPluralMode("auto");
+    setGermanPluralInstruction("");
     setCardsCount(preset.cardsCount ?? "auto");
     setActivePresetId(preset.id);
   };
@@ -2035,7 +1951,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       extraInstructionsList.push(`- بالنسبة للوجه الخلفي للبطاقة (backText): ${activeAiFolder.backInstructions.trim()}`);
     }
     if (activeAiFolder.descInstructions?.trim()) {
-      extraInstructionsList.push(`- بالنسبة للوصف أو التلميح (translationHint): ${activeAiFolder.descInstructions.trim()}`);
+      extraInstructionsList.push(`- بالنسبة للوصف البسيط للبطاقة (translationHint): ${activeAiFolder.descInstructions.trim()}`);
     }
     if (activeAiFolder.imageInstructions?.trim()) {
       extraInstructionsList.push(`- بالنسبة لكلمة البحث عن الصورة (imageSearchQuery): ${activeAiFolder.imageInstructions.trim()}`);
@@ -2122,7 +2038,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           return updated;
         });
 
-        setSelectedCardIds(prev => [newCard.id, ...prev]);
         setQuickAddInput("");
 
         logAiRequest({
@@ -2139,7 +2054,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         });
         fetchUsageStats();
 
-        if (activeAiFolder.imagesMode !== "off" && primaryImageTiming === "auto_after_ai") {
+        if (activeAiFolder.imagesMode !== "off") {
           try {
             const q = getCardQueryTerm(newCard);
             if (q) {
@@ -2379,7 +2294,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           }
 
           if (idx < totalToSearch - 1) {
-            await new Promise((r) => setTimeout(r, 120));
+            await new Promise((r) => setTimeout(r, 220));
           }
         }
       }
@@ -2424,46 +2339,47 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       });
 
       const healedImages: Record<string, string> = {};
-      const concurrency = 2;
+      const maxWorkers = Math.min(8, queue.length);
+      let nextQueueIdx = 0;
       let completed = 0;
 
-      for (let i = 0; i < queue.length; i += concurrency) {
-        const chunk = queue.slice(i, i + concurrency);
-        await Promise.all(
-          chunk.map(async (item) => {
-            let finalUrl = item.url;
-            try {
-              const res = await preloadImage(item.url);
-              const isCachedOk = res.startsWith("blob:") || res.startsWith("data:");
-              if (!isCachedOk && item.side === "front" && item.candidates && item.candidates.length > 1) {
-                const backups = item.candidates.filter((u) => u && u !== item.url).slice(0, 2);
-                for (const altUrl of backups) {
-                  try {
-                    const altRes = await preloadImage(altUrl);
-                    if (altRes.startsWith("blob:") || altRes.startsWith("data:")) {
-                      finalUrl = altUrl;
-                      healedImages[item.cardId] = altUrl;
-                      break;
-                    }
-                  } catch {}
-                }
+      const runDownloadWorker = async () => {
+        while (true) {
+          const i = nextQueueIdx++;
+          if (i >= queue.length) break;
+          const item = queue[i];
+          let finalUrl = item.url;
+          try {
+            const res = await preloadImage(item.url);
+            const isCachedOk = res.startsWith("blob:") || res.startsWith("data:");
+            if (!isCachedOk && item.side === "front" && item.candidates && item.candidates.length > 1) {
+              const backup = item.candidates.find((u) => u && u !== item.url);
+              if (backup) {
+                try {
+                  const altRes = await preloadImage(backup);
+                  if (altRes.startsWith("blob:") || altRes.startsWith("data:")) {
+                    finalUrl = backup;
+                    healedImages[item.cardId] = backup;
+                  }
+                } catch {}
               }
-            } catch (err) {
-              console.warn("Failed to download/cache image:", item.url, err);
-            } finally {
-              completed++;
-              setImageFetchProgress({
-                stage: 2,
-                current: completed,
-                total: queue.length,
-                currentItem: item.label,
-                currentPreview: finalUrl
-              });
             }
-          })
-        );
-        await new Promise((r) => setTimeout(r, 40));
-      }
+          } catch (err) {
+            console.warn("Failed to download/cache image:", item.url, err);
+          } finally {
+            completed++;
+            setImageFetchProgress({
+              stage: 2,
+              current: completed,
+              total: queue.length,
+              currentItem: item.label,
+              currentPreview: finalUrl
+            });
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: maxWorkers }, () => runDownloadWorker()));
 
       if (Object.keys(updatedCardCandidatesMap).length > 0 || Object.keys(healedImages).length > 0) {
         setAiCards((prevCards) => {
@@ -2520,12 +2436,12 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
 
     setLoading(true);
     setError(null);
-    setLoadingStatus(`جاري البحث وجلب قائمة الـ 10 صور وتنزيل الأفضل للبطاقة "${card.frontText}"...`);
+    setLoadingStatus(`جاري جلب وحفظ الصورة الأساسية للبطاقة "${card.frontText}"...`);
 
     try {
       const q = getCardQueryTerm(card);
       const res = await fetch(`/api/images?q=${encodeURIComponent(q)}&page=1&provider=duckduckgo`);
-      if (!res.ok) throw new Error("فشل جلب قائمة الصور للبطاقة");
+      if (!res.ok) throw new Error("فشل جلب الصورة للبطاقة");
 
       const data = await res.json();
       if (data && data.hits && data.hits.length > 0) {
@@ -2534,7 +2450,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           .map((h: any) => h.largeImageURL || h.webformatURL || h.image || h.url)
           .filter((u: string) => typeof u === "string" && u.startsWith("http"));
 
-        // Save auto images list in localStorage
+        // Save candidate links in localStorage and directly on the card object
         try {
           localStorage.setItem(`auto_images_${cardId}`, JSON.stringify(candidateUrls));
         } catch (e) {}
@@ -2544,12 +2460,14 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           const updatedAiCards = aiCards.map(c => c.id === cardId ? {
             ...c,
             frontImage: topUrl,
-            frontImagePosition: "50% 50%"
+            frontImagePosition: "50% 50%",
+            autoImageCandidates: candidateUrls
           } : c);
           setAiCards(updatedAiCards);
           localStorage.setItem("ai_workspace_cards", JSON.stringify(updatedAiCards));
 
-          candidateUrls.forEach((u: string) => preloadImage(u).catch(() => {}));
+          // Cache ONLY the primary image offline (alternative links stay as URLs)
+          preloadImage(topUrl).catch(() => {});
         } else {
           showToast("لم نتمكن من العثور على صورة مناسبة لهذه البطاقة", "warning");
         }
@@ -2778,7 +2696,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         // Log successful request
         const responseSummary = `تم تعديل وتحسين البطاقات بنجاح (${refinedCards.length} بطاقة):
 ` + refinedCards.map((c: any, i: number) => {
-  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | تلميح: "${c.translationHint}"` : ""}`;
+  return `${i + 1}. الوجه الأمامي: "${c.frontText}" | الوجه الخلفي: "${c.backText}"${c.translationHint ? ` | وصف: "${c.translationHint}"` : ""}`;
 }).join("\n");
 
         logAiRequest({
@@ -2794,8 +2712,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawResponseBody: rawResBody
         });
 
-        // Keep all updated cards selected
-        setSelectedCardIds(refinedCards.map(c => c.id));
+        setSelectedCardIds([]);
         
         // Hide panel
         setShowRefinePanel(false);
@@ -2847,47 +2764,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       type: "all_folder_cards",
       message: "هل أنت متأكد من رغبتك في حذف جميع البطاقات في هذا المجلد الذكي المؤقت؟"
     });
-  };
-
-  const handleReviewDelete = (cardId: string) => {
-    // Delete the card from main list
-    const cardToDelete = aiCards.find(c => c.id === cardId);
-    if (cardToDelete && onTrashAiCard) {
-      onTrashAiCard(cardToDelete);
-    }
-    const updated = aiCards.filter(c => c.id !== cardId);
-    setAiCards(updated);
-    localStorage.setItem("ai_workspace_cards", JSON.stringify(updated));
-    setSelectedCardIds(prev => prev.filter(id => id !== cardId));
-
-    // Calculate remaining cards in this folder
-    const remainingCards = folderCards.filter(c => c.id !== cardId);
-    if (remainingCards.length === 0) {
-      setReviewMode(false);
-      setCurrentReviewIndex(0);
-    } else {
-      // Adjust index if we were on the last card
-      if (currentReviewIndex >= remainingCards.length) {
-        setCurrentReviewIndex(remainingCards.length - 1);
-      }
-    }
-    setReviewFlipped(false);
-  };
-
-  const handleReviewNext = () => {
-    if (currentReviewIndex < folderCards.length - 1) {
-      setReviewDirection(1);
-      setCurrentReviewIndex(prev => prev + 1);
-      setReviewFlipped(false);
-    }
-  };
-
-  const handleReviewPrev = () => {
-    if (currentReviewIndex > 0) {
-      setReviewDirection(-1);
-      setCurrentReviewIndex(prev => prev - 1);
-      setReviewFlipped(false);
-    }
   };
 
   const handleToggleSelectAiFolder = (folderId: string) => {
@@ -3010,6 +2886,17 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     let isArticle = isSingleWord && (sanitized.isArticleMode ?? (activeAiFolder?.germanArticlesMode === "on"));
     let correctArt = isArticle ? (sanitized.correctArticle || "") : "";
 
+    let candidates = sanitized.autoImageCandidates;
+    if ((!candidates || candidates.length === 0) && sanitized.id) {
+      try {
+        const raw = localStorage.getItem(`auto_images_${sanitized.id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) candidates = parsed;
+        }
+      } catch {}
+    }
+
     return {
       id: sanitized.id,
       folderId: sanitized.folderId,
@@ -3025,6 +2912,8 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       pluralText: isSingleWord ? (sanitized.pluralText || "") : "",
       pluralLang: sanitized.pluralLang || "de",
       translationHint: sanitized.translationHint || "",
+      autoImageCandidates: candidates,
+      imageSearchQuery: sanitized.imageSearchQuery,
       createdAt: new Date().toISOString(),
       streak: 0,
       difficulty: sanitized.difficulty || "medium"
@@ -3080,9 +2969,10 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
 
   const handleImport = () => {
     if (!activeAiFolder) return;
-    const cardsToImport = folderCards
-      .filter(c => selectedCardIds.includes(c.id))
-      .map(c => {
+    const sourceCards = selectedCardIds.length > 0
+      ? folderCards.filter(c => selectedCardIds.includes(c.id))
+      : folderCards;
+    const cardsToImport = sourceCards.map(c => {
         let candidates = c.autoImageCandidates;
         if (!candidates && c.id) {
           try {
@@ -3111,37 +3001,32 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       });
 
     if (cardsToImport.length === 0) {
-      showToast("الرجاء تحديد بطاقة واحدة على الأقل للاستيراد", "warning");
+      showToast("لا توجد بطاقات للحفظ", "warning");
       return;
     }
 
-    if (importTargetMode === "new") {
-      const mapCodeToArabicName = (code: string): string => {
-        const mapping: Record<string, string> = {
-          de: "الألمانية",
-          en: "الإنجليزية",
-          ar: "العربية",
-          es: "الإسبانية",
-          fr: "الفرنسية"
-        };
-        return mapping[(code || "").toLowerCase()] || "الألمانية";
+    const mapCodeToArabicName = (code: string): string => {
+      const mapping: Record<string, string> = {
+        de: "الألمانية",
+        en: "الإنجليزية",
+        ar: "العربية",
+        es: "الإسبانية",
+        fr: "الفرنسية"
       };
+      return mapping[(code || "").toLowerCase()] || "الألمانية";
+    };
 
-      const folderData = {
-        name: customImportName.trim() || activeAiFolder.name,
-        description: activeAiFolder.description || "تم إنشاؤه بواسطة صانع البطاقات الذكي",
-        color: activeAiFolder.color,
-        frontLang: mapCodeToArabicName(activeAiFolder.frontLang),
-        backLang: mapCodeToArabicName(activeAiFolder.backLang),
-        coverImage: activeAiFolder.coverImage || undefined,
-        coverImagePosition: activeAiFolder.coverImagePosition || undefined,
-        parentId: parentFolderIdForNew || undefined
-      };
-      onImportGenerated(folderData, cardsToImport, null);
-    } else {
-      const targetId = selectedExistingFolderId || (folders[0]?.id || null);
-      onImportGenerated(null, cardsToImport, targetId);
-    }
+    const folderData = {
+      name: activeAiFolder.name,
+      description: activeAiFolder.description || "تم إنشاؤه بواسطة صانع البطاقات الذكي",
+      color: activeAiFolder.color,
+      frontLang: mapCodeToArabicName(activeAiFolder.frontLang),
+      backLang: mapCodeToArabicName(activeAiFolder.backLang),
+      coverImage: activeAiFolder.coverImage || undefined,
+      coverImagePosition: activeAiFolder.coverImagePosition || undefined,
+      parentId: undefined
+    };
+    onImportGenerated(folderData, cardsToImport, null);
   };
 
   return (
@@ -3168,7 +3053,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                 if (activeAiFolderId) {
                   if (onClearAiRefineFolderId) onClearAiRefineFolderId();
                   setActiveAiFolderId("");
-                  setShowFolderPromptBar(false);
                 } else {
                   if (onClearAiRefineFolderId) onClearAiRefineFolderId();
                   onBackToLibrary();
@@ -3187,7 +3071,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                   if (activeAiFolderId) {
                     if (onClearAiRefineFolderId) onClearAiRefineFolderId();
                     setActiveAiFolderId("");
-                    setShowFolderPromptBar(false);
                   }
                 }}
                 className={`text-sm sm:text-base font-bold transition-colors shrink-0 ${
@@ -3196,90 +3079,84 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
               >
                 المساعد الذكي
               </button>
-              {activeAiFolder && (
-                <>
-                  <ChevronLeft className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
-                  <span className="text-sm sm:text-base font-bold text-white truncate max-w-[180px] sm:max-w-[300px]">
-                    {activeAiFolder.name}
-                  </span>
-                </>
-              )}
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="relative" ref={headerMoreMenuRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowHeaderMoreMenu((v) => !v);
-                  setShowFolderMoreMenu(false);
-                  setShowModelSelectorMenu(false);
-                }}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                  showHeaderMoreMenu
-                    ? "bg-[#5EC6F2] text-[#0E171D]"
-                    : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.06]"
-                }`}
-                title="أدوات المساعد"
-              >
-                <MoreHorizontal className="w-5 h-5" />
-              </button>
-
-              {showHeaderMoreMenu && (
-                <div
-                  className="absolute left-0 top-full mt-1.5 z-50 min-w-[215px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl border border-white/[0.09] text-right"
-                  onClick={(e) => e.stopPropagation()}
+          {!activeAiFolderId && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="relative" ref={headerMoreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMoreMenu((v) => !v);
+                    setShowFolderMoreMenu(false);
+                    setShowModelSelectorMenu(false);
+                  }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    showHeaderMoreMenu
+                      ? "bg-[#5EC6F2] text-[#0E171D]"
+                      : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.06]"
+                  }`}
+                  title="أدوات المساعد"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowHeaderMoreMenu(false);
-                      setExternalError(null);
-                      setExternalCopySuccess(false);
-                      setExternalPasteSuccess(false);
-                      setExternalPasteHint(null);
-                      setExternalTab("prompt");
-                      setShowExternalModal(true);
-                    }}
-                    className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <Globe className="w-4 h-4 text-[#5EC6F2]" />
-                    <span>استيراد خارجي (JSON)</span>
-                  </button>
+                  <MoreHorizontal className="w-5 h-5" />
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowHeaderMoreMenu(false);
-                      setShowImageOptionsModal(true);
-                    }}
-                    className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                {showHeaderMoreMenu && (
+                  <div
+                    className="absolute left-0 top-full mt-1.5 z-50 min-w-[215px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl border border-white/[0.09] text-right"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
-                    <span>تنزيل الصور</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        setExternalError(null);
+                        setExternalCopySuccess(false);
+                        setExternalPasteSuccess(false);
+                        setExternalPasteHint(null);
+                        setExternalTab("prompt");
+                        setShowExternalModal(true);
+                      }}
+                      className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 text-[#5EC6F2]" />
+                      <span>استيراد خارجي (JSON)</span>
+                    </button>
 
-                  <div className="my-1 border-t border-white/[0.07]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        setShowImageOptionsModal(true);
+                      }}
+                      className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
+                      <span>تنزيل الصور</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowHeaderMoreMenu(false);
-                      setShowTelemetryDrawer(true);
-                    }}
-                    className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Cpu className="w-4 h-4 text-[#5EC6F2]" />
-                      <span>السجل والحصص</span>
-                    </span>
-                    <span className="text-[11px] text-[#9AA3AF] tabular-nums">{totalRequests}</span>
-                  </button>
-                </div>
-              )}
+                    <div className="my-1 border-t border-white/[0.07]" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderMoreMenu(false);
+                        setShowTelemetryDrawer(true);
+                      }}
+                      className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Cpu className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>السجل والحصص</span>
+                      </span>
+                      <span className="text-[11px] text-[#9AA3AF] tabular-nums">{totalRequests}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </header>
 
@@ -3343,6 +3220,8 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                                error.toLowerCase().includes("rate") ||
                                error.includes("توقّف مؤقت") ||
                                error.includes("توقف مؤقت") ||
+                               error.includes("تم تجاوز حصة") ||
+                               error.includes("تم تجاوز الحد") ||
                                error.includes("الحد اليومي") ||
                                countdownSeconds !== null;
 
@@ -3360,20 +3239,22 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                 <div className="w-11 h-11 mx-auto rounded-xl bg-amber-500/12 text-amber-400 flex items-center justify-center">
                   <Clock className="w-5 h-5" />
                 </div>
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-white">تم بلوغ الحد المؤقت</h3>
-                  <p className="text-xs text-[#9AA3AF]">
-                    {limitName} — انتظر إعادة التفعيل أو بدّل المزود.
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-bold text-white">تم تجاوز حد الطلبات ({limitName})</h3>
+                  <p className="text-xs text-[#D1D5DB] leading-relaxed">
+                    {error}
                   </p>
                 </div>
 
-                <div className="py-2.5 px-5 bg-[#181B20] border border-white/[0.07] rounded-xl inline-block">
-                  <span className="text-xl font-bold font-mono tabular-nums text-[#5EC6F2]">
-                    {countdownSeconds !== null
-                      ? formatCountdown(countdownSeconds)
-                      : (parsedLimit?.resetIn ? formatArabicResetTime(parsedLimit.resetIn) : "--:--")}
-                  </span>
-                </div>
+                {(countdownSeconds !== null || parsedLimit?.resetIn) && (
+                  <div className="py-2.5 px-5 bg-[#181B20] border border-white/[0.07] rounded-xl inline-block">
+                    <span className="text-xl font-bold font-mono tabular-nums text-[#5EC6F2]">
+                      {countdownSeconds !== null
+                        ? formatCountdown(countdownSeconds)
+                        : formatArabicResetTime(parsedLimit!.resetIn)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
@@ -3401,12 +3282,21 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
             );
           }
 
+          const errorHeading =
+            error.includes("API") || error.includes("مفتاح") ? "مشكلة في مفتاح API" :
+            error.includes("غير متوفر") || error.includes("غير مدعوم") ? "الموديل غير متاح" :
+            error.includes("503") || error.includes("مزدحمة") || error.includes("ضغط") ? "ضغط مؤقت على خوادم الموديل" :
+            error.includes("الأمان") || error.includes("حظر") ? "تم رفض الطلب من مرشح الأمان" :
+            error.includes("MAX_TOKENS") ? "تجاوز الحد الأقصى لطول الرد" :
+            error.includes("الاتصال") || error.includes("network") ? "خطأ في الاتصال بالخادم" :
+            "تفاصيل الخطأ";
+
           return (
             <div className="bg-[#16181D] border border-rose-500/30 text-rose-200 p-4 rounded-2xl text-xs space-y-2.5 text-right" dir="rtl">
               <div className="flex items-center justify-between gap-2 font-bold">
                 <div className="flex items-center gap-2 text-rose-400">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>تعذر إتمام الطلب</span>
+                  <span>{errorHeading}</span>
                 </div>
                 <button
                   type="button"
@@ -3420,7 +3310,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                   <span>تبديل إلى {aiProvider === "groq" ? "Gemini" : "Groq"}</span>
                 </button>
               </div>
-              <p className="font-mono text-[11px] break-words text-rose-200/90 bg-[#181B20] p-2.5 rounded-xl border border-white/[0.06]">{error}</p>
+              <p className="text-xs leading-relaxed break-words text-rose-100 bg-[#181B20] p-3 rounded-xl border border-white/[0.06]">{error}</p>
             </div>
           );
         })()}
@@ -3429,7 +3319,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         {!loading && !activeAiFolderId ? (
           <>
             {/* Focused Generator Composer */}
-            <div className="bg-[#16181D] rounded-2xl border border-white/[0.07] p-4 sm:p-5 space-y-4">
+            <div className="bg-[#16181D] rounded-2xl border border-white/[0.07] p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-bold text-sm text-white">توليد مجلد جديد</h2>
                 {prompt.trim() && (
@@ -3438,66 +3328,128 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                     onClick={() => setPrompt("")}
                     className="text-xs text-[#9AA3AF] hover:text-white transition-colors cursor-pointer"
                   >
-                    مسح النص
+                    مسح
                   </button>
                 )}
               </div>
 
               {/* Prompt Input */}
-              <div className="space-y-2.5">
-                <textarea
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="مثال: أهم 15 فعلاً ألمانياً مع الترجمة..."
-                  className="w-full min-h-[96px] p-3.5 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs sm:text-sm font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60 transition-colors resize-y leading-relaxed"
-                />
+              <textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="اكتب موضوع البطاقات... مثال: أهم 15 فعلاً ألمانياً مع الترجمة"
+                className="w-full min-h-[104px] p-3.5 bg-[#121418] border border-white/[0.07] rounded-xl text-xs sm:text-sm font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25 transition-colors resize-y leading-relaxed"
+              />
 
-                {/* Optional YT Transcript Selector */}
-                {transcripts && transcripts.length > 0 && (
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <Layers className="w-3.5 h-3.5 text-[#5EC6F2] shrink-0" />
-                    <select
-                      value={selectedTranscriptId}
-                      onChange={(e) => setSelectedTranscriptId(e.target.value)}
-                      className="flex-1 h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-[#D1D5DB] focus:outline-hidden focus:border-[#5EC6F2]/60 cursor-pointer"
+              {/* Unified Standard Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                  {/* Unified Model & Provider Selector */}
+                  <div className="relative min-w-[180px] sm:min-w-[220px] max-w-full" ref={modelSelectorRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowModelSelectorMenu((prev) => !prev);
+                        setShowHeaderMoreMenu(false);
+                      }}
+                      className={`w-full h-9 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                        showModelSelectorMenu
+                          ? "bg-[#222630] border-white/25 text-white"
+                          : "bg-[#1B1E24] hover:bg-white/[0.06] border-white/[0.08] text-[#D1D5DB]"
+                      }`}
                     >
-                      <option value="" className="bg-[#1B1E24]">بدون وثيقة تفريغ</option>
-                      {transcripts.map((t) => (
-                        <option key={t.id} value={t.id} className="bg-[#1B1E24]">
-                          تفريغ: {t.title} ({t.segments.length} فقرة)
-                        </option>
-                      ))}
-                    </select>
-                    {selectedTranscriptId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedTranscriptId("");
-                          if (onClearInitialSelectedTranscriptId) {
-                            onClearInitialSelectedTranscriptId();
-                          }
-                        }}
-                        className="h-9 px-2.5 text-xs text-rose-400 hover:bg-white/[0.05] rounded-xl transition-colors cursor-pointer shrink-0"
-                        title="إلغاء الربط"
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Cpu className={`w-3.5 h-3.5 shrink-0 ${aiProvider === "groq" ? "text-amber-400" : "text-[#9AA3AF]"}`} />
+                        <span className="truncate font-medium" dir="ltr">
+                          {aiProvider === "groq"
+                            ? "Groq · Llama 3.3 70B"
+                            : (activeGeminiModelObj?.name || selectedGeminiModel)}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#9AA3AF] shrink-0 transition-transform duration-150 ${
+                          showModelSelectorMenu ? "rotate-180 text-white" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {showModelSelectorMenu && (
+                      <div
+                        className="absolute top-full mt-1.5 left-0 sm:left-auto sm:right-0 w-full min-w-[230px] sm:w-[260px] max-w-[calc(100vw-2rem)] max-h-[310px] overflow-y-auto z-50 bg-[#1B1E24] rounded-xl border border-white/[0.09] shadow-2xl p-1.5 space-y-2"
+                        dir="rtl"
                       >
-                        <X className="w-4 h-4" />
-                      </button>
+                        {[
+                          {
+                            label: "سريع · سعة عالية",
+                            keys: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+                          },
+                          {
+                            label: "متوازن (Flash)",
+                            keys: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-1.5-flash"]
+                          },
+                          {
+                            label: "تحليل متقدم",
+                            keys: ["gemini-3.7-flash", "gemini-2.5-pro", "gemini-1.5-pro"]
+                          }
+                        ].map((group, groupIdx) => {
+                          const groupModels = GEMINI_WORKSPACE_MODELS.filter((m) => group.keys.includes(m.key));
+                          if (groupModels.length === 0) return null;
+                          return (
+                            <div key={group.label} className={groupIdx > 0 ? "border-t border-white/[0.06] pt-1.5 space-y-0.5" : "space-y-0.5"}>
+                              <div className="px-2 py-0.5 text-[10px] font-semibold text-[#6B7280]">{group.label}</div>
+                              {groupModels.map((m) => {
+                                const isSelected = aiProvider === "gemini" && selectedGeminiModel === m.key;
+                                return (
+                                  <button
+                                    key={m.key}
+                                    type="button"
+                                    onClick={() => handleSelectGeminiModel(m.key)}
+                                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-right transition-colors cursor-pointer ${
+                                      isSelected
+                                        ? "bg-white/[0.1] text-white"
+                                        : "hover:bg-white/[0.06] text-[#D1D5DB]"
+                                    }`}
+                                  >
+                                    <span className="text-xs font-medium truncate" dir="ltr">{m.name}</span>
+                                    {isSelected && <Check className="w-3.5 h-3.5 text-[#5EC6F2] shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+
+                        <div className="border-t border-white/[0.06] pt-1.5 space-y-0.5">
+                          <div className="px-2 py-0.5 text-[10px] font-semibold text-[#6B7280]">مزود بديل</div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleProviderChange("groq");
+                              setShowModelSelectorMenu(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-right transition-colors cursor-pointer ${
+                              aiProvider === "groq"
+                                ? "bg-white/[0.1] text-white"
+                                : "hover:bg-white/[0.06] text-[#D1D5DB]"
+                            }`}
+                          >
+                            <span className="text-xs font-medium truncate" dir="ltr">Groq · Llama 3.3 70B</span>
+                            {aiProvider === "groq" && <Check className="w-3.5 h-3.5 text-[#5EC6F2] shrink-0" />}
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
 
-              {/* Clean Single-Row Controls (Card Count + Customize Toggle) */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-white/[0.06]">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="text-xs font-medium text-[#9AA3AF]">عدد البطاقات</span>
-                  <div className="flex items-center bg-[#181B20] border border-white/[0.06] p-0.5 rounded-xl">
+                  {/* Compact Inline Card Count Control */}
+                  <div className="flex items-center h-9 bg-[#121418] border border-white/[0.08] rounded-lg px-1 gap-1">
+                    <span className="text-[11px] font-medium text-[#9AA3AF] px-1.5 hidden sm:inline">العدد</span>
                     <button
                       type="button"
                       onClick={() => setCardsCount("auto")}
-                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                      className={`h-7 px-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                         cardsCount === "auto"
-                          ? "bg-[#5EC6F2] text-[#0E171D]"
+                          ? "bg-[#262B35] text-white"
                           : "text-[#9AA3AF] hover:text-white"
                       }`}
                     >
@@ -3508,85 +3460,146 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       onClick={() => {
                         if (cardsCount === "auto") setCardsCount(10);
                       }}
-                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                      className={`h-7 px-2.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                         cardsCount !== "auto"
-                          ? "bg-[#5EC6F2] text-[#0E171D]"
+                          ? "bg-[#262B35] text-white"
                           : "text-[#9AA3AF] hover:text-white"
                       }`}
                     >
                       محدد
                     </button>
+
+                    {cardsCount !== "auto" && (
+                      <div className="flex items-center gap-0.5 border-r border-white/[0.08] pr-1 mr-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setCardsCount(prev => typeof prev === "number" ? Math.max(1, prev - 1) : 9)}
+                          className="w-6 h-6 flex items-center justify-center text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] rounded text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min="1"
+                          max="50"
+                          value={cardsCount}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (!isNaN(val)) {
+                              setCardsCount(Math.min(Math.max(val, 1), 50));
+                            } else {
+                              setCardsCount(10);
+                            }
+                          }}
+                          className="w-7 text-center text-xs font-mono font-semibold tabular-nums text-white bg-transparent focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCardsCount(prev => typeof prev === "number" ? Math.min(50, prev + 1) : 11)}
+                          className="w-6 h-6 flex items-center justify-center text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] rounded text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          +
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {cardsCount !== "auto" && (
-                    <div className="flex items-center gap-1 bg-[#181B20] px-1 py-0.5 rounded-xl border border-white/[0.06]">
-                      <button
-                        type="button"
-                        onClick={() => setCardsCount(prev => typeof prev === "number" ? Math.max(1, prev - 1) : 9)}
-                        className="w-7 h-7 flex items-center justify-center text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] rounded-lg text-sm font-bold cursor-pointer transition-colors"
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        max="50"
-                        value={cardsCount}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10);
-                          if (!isNaN(val)) {
-                            setCardsCount(Math.min(Math.max(val, 1), 50));
-                          } else {
-                            setCardsCount(10);
-                          }
-                        }}
-                        className="w-9 text-center text-xs font-mono font-bold tabular-nums text-white bg-transparent focus:outline-hidden [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setCardsCount(prev => typeof prev === "number" ? Math.min(50, prev + 1) : 11)}
-                        className="w-7 h-7 flex items-center justify-center text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] rounded-lg text-sm font-bold cursor-pointer transition-colors"
-                      >
-                        +
-                      </button>
-                    </div>
-                  )}
+                  {/* Standard Compact Customize Button */}
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
+                    className={`h-9 px-3 rounded-lg border flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      showAdvancedOptions
+                        ? "bg-[#262B35] border-white/20 text-white"
+                        : "bg-[#1B1E24] hover:bg-white/[0.06] border-white/[0.08] text-[#D1D5DB]"
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-[#9AA3AF]" />
+                    <span>تخصيص</span>
+                    {(frontInstructions.trim() || backInstructions.trim() || descInstructions.trim() || imageInstructions.trim()) && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#5EC6F2]" />
+                    )}
+                  </button>
                 </div>
 
+                {/* Single Primary CTA */}
                 <button
-                  type="button"
-                  onClick={() => setShowAdvancedOptions(!showAdvancedOptions)}
-                  className={`h-9 px-3 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    showAdvancedOptions
-                      ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/40 text-[#5EC6F2]"
-                      : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07] text-[#D1D5DB]"
-                  }`}
+                  id="generate-button-main"
+                  onClick={() => handleGenerate(prompt)}
+                  disabled={!prompt.trim()}
+                  className="w-full sm:w-auto justify-center h-9 px-5 rounded-lg bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0"
                 >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>تخصيص الإعدادات</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${showAdvancedOptions ? "rotate-180" : ""}`} />
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>توليد</span>
                 </button>
               </div>
 
-              {/* Flattened Collapsible Advanced Settings */}
+              {/* Clean Collapsible Settings & Presets Panel */}
               {showAdvancedOptions && (
-                <div className="pt-3 border-t border-white/[0.06] space-y-4 text-right">
-                  {/* Saved Instruction Presets */}
-                  <div className="space-y-2">
+                <div className="bg-[#121418] rounded-xl border border-white/[0.06] p-3.5 space-y-4 text-right">
+                  {/* 2x2 Instructions Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الوجه</label>
+                      <input
+                        type="text"
+                        value={frontInstructions}
+                        onChange={(e) => setFrontInstructions(e.target.value)}
+                        placeholder="مثال: اذكر نوع الكلمة"
+                        className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الظهر</label>
+                      <input
+                        type="text"
+                        value={backInstructions}
+                        onChange={(e) => setBackInstructions(e.target.value)}
+                        placeholder="مثال: ترجمة عربية مختصرة"
+                        className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الوصف</label>
+                      <input
+                        type="text"
+                        value={descInstructions}
+                        onChange={(e) => setDescInstructions(e.target.value)}
+                        placeholder="تعليمات الوصف البسيط (اختياري)"
+                        className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الصور</label>
+                      <input
+                        type="text"
+                        value={imageInstructions}
+                        onChange={(e) => setImageInstructions(e.target.value)}
+                        placeholder="تعليمات الصور (اختياري)"
+                        className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Calm & Clear Presets Section */}
+                  <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#9AA3AF] flex items-center gap-1.5">
-                        <Bookmark className="w-3.5 h-3.5 text-[#5EC6F2]" />
-                        <span>الوصفات المحفوظة {instructionPresets.length > 0 ? `(${instructionPresets.length})` : ""}</span>
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Bookmark className="w-3.5 h-3.5 text-[#9AA3AF]" />
+                        <span className="text-xs font-semibold text-[#D1D5DB]">الوصفات المحفوظة</span>
+                        {instructionPresets.length > 0 && (
+                          <span className="text-[11px] text-[#6B7280] tabular-nums">({instructionPresets.length})</span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           setShowSavePresetInput(!showSavePresetInput);
                           setNewPresetName("");
                         }}
-                        className="text-xs font-semibold text-[#5EC6F2] hover:underline cursor-pointer"
+                        className="h-7 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] font-medium text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
                       >
-                        {showSavePresetInput ? "إلغاء" : "+ حفظ الحالي"}
+                        {showSavePresetInput ? "إلغاء" : "+ حفظ كوصفة"}
                       </button>
                     </div>
 
@@ -3602,45 +3615,46 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                               handleSavePreset();
                             }
                           }}
-                          placeholder="اسم الوصفة (مثال: ألماني بالصور)..."
-                          className="flex-1 h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
+                          placeholder="اسم الوصفة (مثال: أفعال ألمانية)..."
+                          className="flex-1 h-9 px-3 bg-[#181B20] border border-white/[0.08] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
                           dir="rtl"
                         />
                         <button
                           type="button"
                           onClick={handleSavePreset}
                           disabled={!newPresetName.trim()}
-                          className="h-9 px-3.5 bg-[#5EC6F2] hover:bg-[#77D2F7] disabled:opacity-40 text-[#0E171D] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                          className="h-9 px-3.5 bg-white hover:bg-white/90 disabled:opacity-40 text-[#121316] rounded-lg text-xs font-bold transition-colors cursor-pointer"
                         >
                           حفظ
                         </button>
                       </div>
                     )}
 
-                    {instructionPresets.length > 0 && (
+                    {instructionPresets.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {instructionPresets.map((preset) => {
                           const isApplied = activePresetId === preset.id;
                           return (
                             <div
                               key={preset.id}
-                              className={`inline-flex items-center gap-1 rounded-xl border text-xs font-semibold transition-colors ${
+                              className={`inline-flex items-center gap-1 rounded-lg border text-xs font-medium transition-colors ${
                                 isApplied
-                                  ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-[#5EC6F2]"
-                                  : "bg-[#181B20] border-white/[0.07] text-[#D1D5DB] hover:border-white/[0.15]"
+                                  ? "bg-[#242933] border-white/25 text-white"
+                                  : "bg-[#181B20] border-white/[0.07] text-[#D1D5DB] hover:border-white/[0.16]"
                               }`}
                             >
                               <button
                                 type="button"
                                 onClick={() => handleApplyPreset(preset)}
-                                className="px-2.5 py-1 cursor-pointer"
+                                className="px-2.5 py-1.5 cursor-pointer flex items-center gap-1.5"
                               >
-                                {preset.name}
+                                {isApplied && <span className="w-1.5 h-1.5 rounded-full bg-[#5EC6F2] shrink-0" />}
+                                <span>{preset.name}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeletePreset(preset.id)}
-                                className="pl-2 pr-0.5 py-1 text-[#6B7280] hover:text-rose-400 cursor-pointer"
+                                className="pl-2 pr-0.5 py-1.5 text-[#6B7280] hover:text-rose-400 cursor-pointer transition-colors"
                                 title="حذف الوصفة"
                               >
                                 <X className="w-3 h-3" />
@@ -3649,408 +3663,14 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           );
                         })}
                       </div>
+                    ) : !showSavePresetInput && (
+                      <p className="text-[11px] text-[#6B7280]">
+                        احفظ تعليماتك المتكررة هنا لتطبيقها لاحقاً بنقرة واحدة.
+                      </p>
                     )}
                   </div>
-
-                  {/* Underline Tabs matching MediaExplorerView */}
-                  <div className="flex items-center gap-1 border-b border-white/[0.06] overflow-x-auto no-scrollbar">
-                    {(
-                      [
-                        { id: "general", label: "المجلد والنصوص" },
-                        { id: "smart", label: "التلميح والصور" },
-                        { id: "german", label: "قواعد الألمانية" }
-                      ] as const
-                    ).map((tab) => {
-                      const active = advancedTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setAdvancedTab(tab.id)}
-                          className={`relative px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                            active ? "text-[#5EC6F2]" : "text-[#9AA3AF] hover:text-white"
-                          }`}
-                        >
-                          {tab.label}
-                          {active && (
-                            <span className="absolute bottom-0 inset-x-1 h-[2px] bg-[#5EC6F2] rounded-full" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Tab 1: General Settings */}
-                  {advancedTab === "general" && (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الوجه</label>
-                          <input
-                            type="text"
-                            value={frontInstructions}
-                            onChange={(e) => setFrontInstructions(e.target.value)}
-                            placeholder="مثال: اذكر نوع الكلمة"
-                            className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[#9AA3AF] block">تعليمات الظهر</label>
-                          <input
-                            type="text"
-                            value={backInstructions}
-                            onChange={(e) => setBackInstructions(e.target.value)}
-                            placeholder="مثال: ترجمة عربية مختصرة"
-                            className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-medium text-[#9AA3AF] block">اسم المجلد</label>
-                          <input
-                            type="text"
-                            value={customFolderName}
-                            onChange={(e) => setCustomFolderName(e.target.value)}
-                            placeholder="تلقائي إن ترك فارغاً"
-                            className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                            dir="rtl"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-[#9AA3AF]">وصف المجلد</span>
-                            <div className="flex bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
-                              {(["auto", "on", "off"] as const).map((mode) => (
-                                <button
-                                  key={mode}
-                                  type="button"
-                                  onClick={() => setFolderDescMode(mode)}
-                                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                    folderDescMode === mode
-                                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                                      : "text-[#9AA3AF] hover:text-white"
-                                  }`}
-                                >
-                                  {mode === "auto" ? "تلقائي" : mode === "on" ? "تشغيل" : "إيقاف"}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          {folderDescMode !== "off" && (
-                            <div className="grid grid-cols-2 gap-2">
-                              <input
-                                type="text"
-                                value={customFolderDesc}
-                                onChange={(e) => setCustomFolderDesc(e.target.value)}
-                                placeholder="وصف يدوي"
-                                className="w-full h-9 px-2.5 bg-[#181B20] border border-white/[0.06] rounded-xl text-[11px] font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                                dir="rtl"
-                              />
-                              <input
-                                type="text"
-                                value={folderDescCondition}
-                                onChange={(e) => setFolderDescCondition(e.target.value)}
-                                placeholder="شروط الصياغة"
-                                className="w-full h-9 px-2.5 bg-[#181B20] border border-white/[0.06] rounded-xl text-[11px] font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                                dir="rtl"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tab 2: Smart Hints & Images */}
-                  {advancedTab === "smart" && (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#D1D5DB]">التلميح</span>
-                            <div className="flex bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
-                              {(["auto", "on", "off"] as const).map((mode) => (
-                                <button
-                                  key={mode}
-                                  type="button"
-                                  onClick={() => setDescriptionMode(mode)}
-                                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                    descriptionMode === mode
-                                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                                      : "text-[#9AA3AF] hover:text-white"
-                                  }`}
-                                >
-                                  {mode === "auto" ? "تلقائي" : mode === "on" ? "تشغيل" : "إيقاف"}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          {descriptionMode !== "off" && (
-                            <input
-                              type="text"
-                              value={descInstructions}
-                              onChange={(e) => setDescInstructions(e.target.value)}
-                              placeholder="شروط التلميح (اختياري)"
-                              className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                            />
-                          )}
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#D1D5DB]">الصور</span>
-                            <div className="flex bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
-                              {(["auto", "on", "off"] as const).map((mode) => (
-                                <button
-                                  key={mode}
-                                  type="button"
-                                  onClick={() => setImagesMode(mode)}
-                                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                    imagesMode === mode
-                                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                                      : "text-[#9AA3AF] hover:text-white"
-                                  }`}
-                                >
-                                  {mode === "auto" ? "تلقائي" : mode === "on" ? "تشغيل" : "إيقاف"}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          {imagesMode !== "off" && (
-                            <input
-                              type="text"
-                              value={imageInstructions}
-                              onChange={(e) => setImageInstructions(e.target.value)}
-                              placeholder="شروط الصور (اختياري)"
-                              className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                            />
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-[#9AA3AF]">توقيت الجلب</span>
-                          <div className="flex bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPrimaryImageTiming("auto_after_ai");
-                                localStorage.setItem("settings_primary_image_timing", "auto_after_ai");
-                              }}
-                              className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                primaryImageTiming === "auto_after_ai"
-                                  ? "bg-[#5EC6F2] text-[#0E171D]"
-                                  : "text-[#9AA3AF] hover:text-white"
-                              }`}
-                            >
-                              تلقائي بعد التوليد
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPrimaryImageTiming("manual_download");
-                                localStorage.setItem("settings_primary_image_timing", "manual_download");
-                              }}
-                              className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                primaryImageTiming === "manual_download"
-                                  ? "bg-[#5EC6F2] text-[#0E171D]"
-                                  : "text-[#9AA3AF] hover:text-white"
-                              }`}
-                            >
-                              يدوي لاحقاً
-                            </button>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setShowImageOptionsModal(true)}
-                          className="text-xs font-semibold text-[#5EC6F2] hover:underline flex items-center gap-1 cursor-pointer"
-                        >
-                          <DownloadCloud className="w-3.5 h-3.5" />
-                          <span>تنزيل الصور</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tab 3: German Settings */}
-                  {advancedTab === "german" && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="flex items-center justify-between gap-2 bg-[#181B20] px-3 py-2.5 rounded-xl border border-white/[0.06]">
-                        <span className="text-xs font-semibold text-[#D1D5DB]">أدوات التعريف</span>
-                        <div className="flex bg-[#121316] p-0.5 rounded-lg text-[11px]">
-                          {(["auto", "on", "off"] as const).map((mode) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              onClick={() => setGermanArticlesMode(mode)}
-                              className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                germanArticlesMode === mode
-                                  ? "bg-[#5EC6F2] text-[#0E171D]"
-                                  : "text-[#9AA3AF] hover:text-white"
-                              }`}
-                            >
-                              {mode === "auto" ? "تلقائي" : mode === "on" ? "تشغيل" : "إيقاف"}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 bg-[#181B20] px-3 py-2.5 rounded-xl border border-white/[0.06]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#D1D5DB]">صيغة الجمع</span>
-                          <div className="flex bg-[#121316] p-0.5 rounded-lg text-[11px]">
-                            {(["auto", "on", "off"] as const).map((mode) => (
-                              <button
-                                key={mode}
-                                type="button"
-                                onClick={() => setGermanPluralMode(mode)}
-                                className={`px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                                  germanPluralMode === mode
-                                    ? "bg-[#5EC6F2] text-[#0E171D]"
-                                    : "text-[#9AA3AF] hover:text-white"
-                                }`}
-                              >
-                                {mode === "auto" ? "تلقائي" : mode === "on" ? "تشغيل" : "إيقاف"}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        {germanPluralMode !== "off" && (
-                          <input
-                            type="text"
-                            value={germanPluralInstruction}
-                            onChange={(e) => setGermanPluralInstruction(e.target.value)}
-                            placeholder="شروط الجمع (اختياري)"
-                            className="w-full h-8 px-2.5 bg-[#121316] border border-white/[0.06] rounded-lg text-[11px] font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
-
-              {/* Focused Composer Footer (Unified Model/Provider Selector + Primary CTA) */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pt-2 border-t border-white/[0.06]">
-                <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1">
-                  {/* Unified Model & Provider Selector */}
-                  <div className="relative flex-1 sm:flex-none sm:min-w-[230px] sm:max-w-[300px] min-w-0" ref={modelSelectorRef}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowModelSelectorMenu((prev) => !prev);
-                        setShowHeaderMoreMenu(false);
-                      }}
-                      className={`w-full h-10 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                        showModelSelectorMenu
-                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/60 text-white"
-                          : "bg-[#181B20] hover:bg-white/[0.06] border-white/[0.07] text-[#D1D5DB]"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Cpu className={`w-3.5 h-3.5 shrink-0 ${aiProvider === "groq" ? "text-amber-400" : "text-[#5EC6F2]"}`} />
-                        <span className="truncate font-semibold" dir="ltr">
-                          {aiProvider === "groq"
-                            ? "Groq · Llama 3.3 70B"
-                            : (activeGeminiModelObj?.name || selectedGeminiModel)}
-                        </span>
-                      </span>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-[#9AA3AF] shrink-0 transition-transform duration-150 ${
-                          showModelSelectorMenu ? "rotate-180 text-[#5EC6F2]" : ""
-                        }`}
-                      />
-                    </button>
-
-                    {showModelSelectorMenu && (
-                      <div
-                        className="absolute bottom-full mb-2 left-0 sm:left-auto sm:right-0 w-full min-w-[260px] sm:w-[320px] max-w-[calc(100vw-2rem)] max-h-[340px] overflow-y-auto z-50 bg-[#1B1E24] rounded-2xl border border-white/[0.09] shadow-2xl p-2 space-y-2.5"
-                        dir="rtl"
-                      >
-                        <div className="space-y-1">
-                          <div className="px-2 pt-1 text-[11px] font-semibold text-[#9AA3AF]">Gemini</div>
-                          {GEMINI_WORKSPACE_MODELS.map((m) => {
-                            const isSelected = aiProvider === "gemini" && selectedGeminiModel === m.key;
-                            return (
-                              <button
-                                key={m.key}
-                                type="button"
-                                onClick={() => handleSelectGeminiModel(m.key)}
-                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-right transition-colors cursor-pointer ${
-                                  isSelected
-                                    ? "bg-[#5EC6F2]/15 text-white"
-                                    : "hover:bg-white/[0.06] text-[#D1D5DB]"
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <div className="text-xs font-semibold truncate" dir="ltr">{m.name}</div>
-                                  <div className="text-[11px] text-[#9AA3AF] truncate">{m.desc}</div>
-                                </div>
-                                {isSelected && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="border-t border-white/[0.07] pt-2 space-y-1">
-                          <div className="px-2 text-[11px] font-semibold text-[#9AA3AF]">مزود بديل سريع</div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleProviderChange("groq");
-                              setShowModelSelectorMenu(false);
-                            }}
-                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-right transition-colors cursor-pointer ${
-                              aiProvider === "groq"
-                                ? "bg-[#5EC6F2]/15 text-white"
-                                : "hover:bg-white/[0.06] text-[#D1D5DB]"
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold truncate" dir="ltr">Groq · Llama 3.3 70B</div>
-                              <div className="text-[11px] text-[#9AA3AF] truncate">استجابة فائقة السرعة عند ضغط Gemini</div>
-                            </div>
-                            {aiProvider === "groq" && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExternalError(null);
-                      setExternalCopySuccess(false);
-                      setExternalPasteSuccess(false);
-                      setExternalPasteHint(null);
-                      setExternalTab("prompt");
-                      setShowExternalModal(true);
-                    }}
-                    className="h-10 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.07] text-[#D1D5DB] hover:text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
-                    title="استيراد خارجي JSON"
-                  >
-                    <Globe className="w-3.5 h-3.5 text-[#5EC6F2]" />
-                    <span className="hidden sm:inline">خارجي (JSON)</span>
-                  </button>
-                </div>
-
-                <button
-                  id="generate-button-main"
-                  onClick={() => handleGenerate(prompt)}
-                  disabled={!prompt.trim()}
-                  className="w-full sm:w-auto justify-center h-10 px-6 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>توليد</span>
-                </button>
-              </div>
             </div>
 
             {/* Temporary Folders List Section (Row-based Simple Theme) */}
@@ -4058,7 +3678,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm font-bold text-white">المجلدات المؤقتة</h3>
-                  <span className="text-xs font-medium text-[#9AA3AF] tabular-nums">({aiFolders.length})</span>
                 </div>
 
                 {aiFolders.length > 0 && (
@@ -4162,9 +3781,6 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             <h4 className="font-semibold text-white text-sm group-hover:text-[#5EC6F2] transition-colors truncate">
                               {f.name}
                             </h4>
-                            <p className="text-xs text-[#9AA3AF] mt-0.5 tabular-nums truncate">
-                              {cardsInFolder.length} بطاقة · {f.frontLang.toUpperCase()} ← {f.backLang.toUpperCase()}
-                            </p>
                           </div>
                         </div>
 
@@ -4210,30 +3826,10 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       {activeAiFolder.name}
                     </h3>
                     <p className="text-xs text-[#9AA3AF] tabular-nums truncate">
-                      {folderCards.length} بطاقة · {activeAiFolder.frontLang.toUpperCase()} ← {activeAiFolder.backLang.toUpperCase()} · {isRefiningExistingFolder ? "تعديل من المكتبة" : "مجلد مؤقت"}
+                      {folderCards.length} بطاقة
                     </p>
-                    {activeAiFolder.description && (
-                      <p className="text-xs text-[#6B7280] truncate max-w-xl">
-                        {activeAiFolder.description}
-                      </p>
-                    )}
                   </div>
                 </div>
-
-                {activeAiFolder.prompt && (
-                  <button
-                    type="button"
-                    onClick={() => setShowFolderPromptBar((v) => !v)}
-                    className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
-                      showFolderPromptBar
-                        ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
-                        : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.05]"
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">البرومبت</span>
-                  </button>
-                )}
               </div>
 
               {/* Single-Row Focused Folder Action Bar */}
@@ -4244,8 +3840,10 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       type="button"
                       onClick={() => {
                         if (onSaveRefinedFolder && activeAiFolder) {
-                          const cardsToSave = folderCards
-                            .filter(c => selectedCardIds.includes(c.id))
+                          const targetCards = selectedCardIds.length > 0
+                            ? folderCards.filter(c => selectedCardIds.includes(c.id))
+                            : folderCards;
+                          const cardsToSave = targetCards
                             .map(c => {
                               let candidates = c.autoImageCandidates;
                               if (!candidates && c.id) {
@@ -4282,7 +3880,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           }, cardsToSave);
                         }
                       }}
-                      className="h-10 px-4 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs transition-all cursor-pointer active:scale-[0.98] flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-lg bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs transition-all cursor-pointer active:scale-[0.98] flex items-center gap-1.5"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>حفظ التعديلات</span>
@@ -4290,53 +3888,23 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setShowImportDialog(true)}
-                      className="h-10 px-4 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs transition-all cursor-pointer active:scale-[0.98] flex items-center gap-1.5"
+                      onClick={handleImport}
+                      className="h-9 px-4 rounded-lg bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs transition-all cursor-pointer active:scale-[0.98] flex items-center gap-1.5"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>حفظ بالمكتبة</span>
                     </button>
                   )}
 
-                  {reviewMode ? (
-                    <button
-                      type="button"
-                      onClick={() => setReviewMode(false)}
-                      className="h-10 px-3.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] border border-white/[0.1] text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-[#5EC6F2]" />
-                      <span>عرض القائمة</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (folderCards.length === 0) {
-                          showToast("لا توجد بطاقات للمراجعة", "warning");
-                          return;
-                        }
-                        setReviewMode(true);
-                        setCurrentReviewIndex(0);
-                        setReviewFlipped(false);
-                      }}
-                      className="h-10 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-[#D1D5DB] hover:text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Layers className="w-3.5 h-3.5 text-[#5EC6F2]" />
-                      <span>مراجعة تفاعلية</span>
-                    </button>
-                  )}
-
-                  {!reviewMode && (
-                    <button
-                      type="button"
-                      onClick={handleGenerateNextBatch}
-                      disabled={loading}
-                      className="h-10 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-[#D1D5DB] hover:text-white font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#5EC6F2]" />
-                      <span>وجبة إضافية</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleGenerateNextBatch}
+                    disabled={loading}
+                    className="h-9 px-3.5 rounded-lg bg-[#1B1E24] hover:bg-white/[0.06] border border-white/[0.08] text-[#D1D5DB] hover:text-white font-medium text-xs transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#9AA3AF]" />
+                    <span>وجبة إضافية</span>
+                  </button>
                 </div>
 
                 {/* Folder Overflow Menu (⋯) */}
@@ -4347,10 +3915,10 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       setShowFolderMoreMenu((v) => !v);
                       setShowHeaderMoreMenu(false);
                     }}
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                       showFolderMoreMenu
-                        ? "bg-[#5EC6F2] text-[#0E171D]"
-                        : "bg-white/[0.05] hover:bg-white/[0.09] text-[#D1D5DB] hover:text-white"
+                        ? "bg-[#262B35] border-white/25 text-white"
+                        : "bg-[#1B1E24] hover:bg-white/[0.06] border-white/[0.08] text-[#D1D5DB] hover:text-white"
                     }`}
                     title="خيارات المجلد"
                   >
@@ -4362,88 +3930,84 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       className="absolute left-0 top-full mt-1.5 z-50 min-w-[225px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl border border-white/[0.09] text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {!reviewMode && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              setShowQuickAddCard((v) => !v);
-                              setQuickAddError(null);
-                            }}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                          >
-                            <Plus className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>إضافة بطاقة سريعة</span>
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          setShowQuickAddCard((v) => !v);
+                          setQuickAddError(null);
+                        }}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>إضافة بطاقة سريعة</span>
+                      </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              setShowNextBatchDirection((v) => !v);
-                            }}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                          >
-                            <Sliders className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>وجبة بتوجيه مخصص</span>
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          setShowNextBatchDirection((v) => !v);
+                        }}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Sliders className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>وجبة بتوجيه مخصص</span>
+                      </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              setShowRefinePanel((v) => !v);
-                            }}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                          >
-                            <Wand2 className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>تعديل جماعي بالذكاء</span>
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          setShowRefinePanel((v) => !v);
+                        }}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <Wand2 className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>تعديل جماعي بالذكاء</span>
+                      </button>
 
-                          <div className="my-1 border-t border-white/[0.07]" />
+                      <div className="my-1 border-t border-white/[0.07]" />
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              handleFetchImagesForFolderCards();
-                            }}
-                            disabled={loading || folderCards.length === 0}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
-                          >
-                            <ImageIcon className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>جلب صور البطاقات ({folderCards.length})</span>
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          handleFetchImagesForFolderCards();
+                        }}
+                        disabled={loading || folderCards.length === 0}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <ImageIcon className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>جلب صور البطاقات ({folderCards.length})</span>
+                      </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              setShowImageOptionsModal(true);
-                            }}
-                            disabled={loading}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
-                          >
-                            <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>تنزيل الصور</span>
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          setShowImageOptionsModal(true);
+                        }}
+                        disabled={loading}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <DownloadCloud className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>تنزيل الصور</span>
+                      </button>
 
-                          <div className="my-1 border-t border-white/[0.07]" />
+                      <div className="my-1 border-t border-white/[0.07]" />
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowFolderMoreMenu(false);
-                              handleSelectAll();
-                            }}
-                            className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                          >
-                            <CheckSquare className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>{selectedCardIds.length === folderCards.length ? "إلغاء تحديد الكل" : "تحديد الكل"}</span>
-                          </button>
-                        </>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowFolderMoreMenu(false);
+                          handleSelectAll();
+                        }}
+                        className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <CheckSquare className="w-4 h-4 text-[#5EC6F2]" />
+                        <span>{selectedCardIds.length === folderCards.length ? "إلغاء تحديد الكل" : "تحديد الكل"}</span>
+                      </button>
 
                       <button
                         type="button"
@@ -4473,109 +4037,43 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                         <span>إعادة استخدام البرومبت</span>
                       </button>
 
-                      <div className="my-1 border-t border-white/[0.07]" />
-
-                      {!reviewMode && folderCards.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowFolderMoreMenu(false);
-                            handleDeleteAllFolderCards();
-                          }}
-                          className="w-full px-3 py-2.5 hover:bg-rose-500/10 text-rose-400 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                          <span>حذف جميع البطاقات</span>
-                        </button>
+                      {folderCards.length > 0 && (
+                        <>
+                          <div className="my-1 border-t border-white/[0.07]" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowFolderMoreMenu(false);
+                              handleDeleteAllFolderCards();
+                            }}
+                            className="w-full px-3 py-2.5 hover:bg-rose-500/10 text-rose-400 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>حذف جميع البطاقات</span>
+                          </button>
+                        </>
                       )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFolderMoreMenu(false);
-                          handleDeleteAiFolder(activeAiFolder.id);
-                        }}
-                        className="w-full px-3 py-2.5 hover:bg-rose-500/10 text-rose-400 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span>حذف المجلد</span>
-                      </button>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Optional Collapsible Saved Prompt Bar */}
-              {showFolderPromptBar && (
-                <div className="bg-[#16181D] border border-white/[0.07] rounded-2xl p-3.5 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-xs text-[#D1D5DB] leading-relaxed flex-1">
-                      {activeAiFolder.prompt}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrompt(activeAiFolder.prompt);
-                        setFrontInstructions(activeAiFolder.frontInstructions || "");
-                        setBackInstructions(activeAiFolder.backInstructions || "");
-                        setDescInstructions(activeAiFolder.descInstructions || "");
-                        setImageInstructions(activeAiFolder.imageInstructions || "");
-                        setGermanPluralInstruction(activeAiFolder.germanPluralInstruction || "");
-                        setShowAdvancedOptions(
-                          Boolean(
-                            activeAiFolder.frontInstructions ||
-                            activeAiFolder.backInstructions ||
-                            activeAiFolder.descInstructions ||
-                            activeAiFolder.imageInstructions ||
-                            activeAiFolder.germanPluralInstruction
-                          )
-                        );
-                        setActiveAiFolderId("");
-                      }}
-                      className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-[#5EC6F2] text-xs font-semibold transition-colors cursor-pointer shrink-0 flex items-center gap-1"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>إعادة استخدام</span>
-                    </button>
-                  </div>
-                  {(activeAiFolder.frontInstructions || activeAiFolder.backInstructions || activeAiFolder.descInstructions || activeAiFolder.imageInstructions || activeAiFolder.germanPluralInstruction) && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-white/[0.06] text-[11px]">
-                      {activeAiFolder.frontInstructions && (
-                        <div className="text-[#9AA3AF]"><strong className="text-white">الوجه:</strong> {activeAiFolder.frontInstructions}</div>
-                      )}
-                      {activeAiFolder.backInstructions && (
-                        <div className="text-[#9AA3AF]"><strong className="text-white">الظهر:</strong> {activeAiFolder.backInstructions}</div>
-                      )}
-                      {activeAiFolder.descInstructions && (
-                        <div className="text-[#9AA3AF]"><strong className="text-white">التلميح:</strong> {activeAiFolder.descInstructions}</div>
-                      )}
-                      {activeAiFolder.imageInstructions && (
-                        <div className="text-[#9AA3AF]"><strong className="text-white">الصور:</strong> {activeAiFolder.imageInstructions}</div>
-                      )}
-                      {activeAiFolder.germanPluralInstruction && (
-                        <div className="text-[#9AA3AF]"><strong className="text-white">الجمع:</strong> {activeAiFolder.germanPluralInstruction}</div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
               {/* Next Batch Custom Direction Inline Panel */}
               {showNextBatchDirection && (
-                <div className="bg-[#16181D] border border-white/[0.08] rounded-2xl p-4 space-y-3 text-right">
+                <div className="bg-[#16181D] border border-white/[0.07] rounded-xl p-3.5 space-y-3 text-right">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <span className="text-xs font-bold text-white">توجيه الوجبة الإضافية</span>
-                      <div className="flex items-center bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
+                      <div className="flex items-center bg-[#121418] border border-white/[0.07] p-0.5 rounded-lg text-[11px]">
                         <button
                           type="button"
                           onClick={() => {
                             setNextBatchAiProvider("gemini");
                             localStorage.setItem("settings_next_batch_ai_provider", "gemini");
                           }}
-                          className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
                             nextBatchAiProvider === "gemini"
-                              ? "bg-[#5EC6F2] text-[#0E171D]"
+                              ? "bg-[#262B35] text-white"
                               : "text-[#9AA3AF] hover:text-white"
                           }`}
                         >
@@ -4587,9 +4085,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             setNextBatchAiProvider("groq");
                             localStorage.setItem("settings_next_batch_ai_provider", "groq");
                           }}
-                          className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
                             nextBatchAiProvider === "groq"
-                              ? "bg-[#5EC6F2] text-[#0E171D]"
+                              ? "bg-[#262B35] text-white"
                               : "text-[#9AA3AF] hover:text-white"
                           }`}
                         >
@@ -4616,14 +4114,14 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       value={nextBatchDirection}
                       onChange={(e) => setNextBatchDirection(e.target.value)}
                       placeholder="مثال: مصطلحات المطعم، الأفعال الأكثر استخداماً..."
-                      className="flex-1 h-10 text-xs px-3.5 rounded-xl border border-white/[0.07] bg-[#181B20] text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
+                      className="flex-1 h-9 text-xs px-3 rounded-lg border border-white/[0.07] bg-[#121418] text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
                       dir="rtl"
                     />
                     <button
                       type="button"
                       onClick={handleGenerateNextBatch}
                       disabled={loading}
-                      className="h-10 px-5 bg-[#5EC6F2] hover:bg-[#77D2F7] disabled:opacity-40 text-[#0E171D] font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                      className="h-9 px-4 bg-white hover:bg-white/90 disabled:opacity-40 text-[#121316] font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>توليد</span>
@@ -4634,22 +4132,22 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
 
               {/* AI BATCH CARD REFINEMENT PANEL */}
               {showRefinePanel && (
-                <div className="bg-[#16181D] border border-white/[0.08] rounded-2xl p-4 sm:p-5 space-y-4 text-right">
+                <div className="bg-[#16181D] border border-white/[0.07] rounded-xl p-4 space-y-4 text-right">
                   <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Wand2 className="w-4 h-4 text-[#5EC6F2]" />
+                      <Wand2 className="w-4 h-4 text-[#9AA3AF]" />
                       <span>تعديل جماعي للبطاقات</span>
                     </h4>
                     <div className="flex items-center gap-2">
-                      <div className="flex bg-[#181B20] border border-white/[0.06] p-0.5 rounded-lg text-[11px]">
+                      <div className="flex bg-[#121418] border border-white/[0.07] p-0.5 rounded-lg text-[11px]">
                         <button
                           type="button"
                           onClick={() => {
                             setRefineAiProvider("gemini");
                             localStorage.setItem("settings_refine_ai_provider", "gemini");
                           }}
-                          className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                            refineAiProvider === "gemini" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-[#9AA3AF] hover:text-white"
+                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                            refineAiProvider === "gemini" ? "bg-[#262B35] text-white" : "text-[#9AA3AF] hover:text-white"
                           }`}
                         >
                           Gemini
@@ -4660,8 +4158,8 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             setRefineAiProvider("groq");
                             localStorage.setItem("settings_refine_ai_provider", "groq");
                           }}
-                          className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
-                            refineAiProvider === "groq" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-[#9AA3AF] hover:text-white"
+                          className={`px-2.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer ${
+                            refineAiProvider === "groq" ? "bg-[#262B35] text-white" : "text-[#9AA3AF] hover:text-white"
                           }`}
                         >
                           Groq
@@ -4678,7 +4176,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className={`p-3 rounded-xl border transition-colors ${refineModifyDescription ? "bg-[#5EC6F2]/[0.06] border-[#5EC6F2]/40" : "bg-[#181B20] border-white/[0.06]"}`}>
+                    <div className={`p-3 rounded-lg border transition-colors ${refineModifyDescription ? "bg-white/[0.04] border-white/20" : "bg-[#121418] border-white/[0.06]"}`}>
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -4686,7 +4184,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           onChange={(e) => setRefineModifyDescription(e.target.checked)}
                           className="w-4 h-4 rounded accent-[#5EC6F2] cursor-pointer"
                         />
-                        <span className="font-semibold text-xs text-white">تعديل التلميح والوصف</span>
+                        <span className="font-semibold text-xs text-white">تعديل الوصف البسيط للبطاقة</span>
                       </label>
                       {refineModifyDescription && (
                         <div className="mt-2.5 space-y-2">
@@ -4695,19 +4193,19 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             value={refineDescriptionIssue}
                             onChange={(e) => setRefineDescriptionIssue(e.target.value)}
                             placeholder="المشكلة السابقة (اختياري)..."
-                            className="w-full h-9 px-3 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
+                            className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25"
                           />
                           <textarea
                             value={refineDescriptionInstruction}
                             onChange={(e) => setRefineDescriptionInstruction(e.target.value)}
                             placeholder="التوجيه الجديد (إجباري)..."
-                            className="w-full min-h-[56px] px-3 py-2 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-[#5EC6F2]/60"
+                            className="w-full min-h-[56px] px-3 py-2 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-white/25"
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className={`p-3 rounded-xl border transition-colors ${refineModifyImages ? "bg-[#5EC6F2]/[0.06] border-[#5EC6F2]/40" : "bg-[#181B20] border-white/[0.06]"}`}>
+                    <div className={`p-3 rounded-lg border transition-colors ${refineModifyImages ? "bg-white/[0.04] border-white/20" : "bg-[#121418] border-white/[0.06]"}`}>
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -4723,13 +4221,13 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             value={refineImageInstruction}
                             onChange={(e) => setRefineImageInstruction(e.target.value)}
                             placeholder="مثال: رسومات مسطحة، صور واقعية، كرتون 3D..."
-                            className="w-full min-h-[80px] px-3 py-2 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-[#5EC6F2]/60"
+                            className="w-full min-h-[80px] px-3 py-2 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-white/25"
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className={`p-3 rounded-xl border transition-colors ${refineModifyFrontText ? "bg-[#5EC6F2]/[0.06] border-[#5EC6F2]/40" : "bg-[#181B20] border-white/[0.06]"}`}>
+                    <div className={`p-3 rounded-lg border transition-colors ${refineModifyFrontText ? "bg-white/[0.04] border-white/20" : "bg-[#121418] border-white/[0.06]"}`}>
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -4745,13 +4243,13 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             value={refineFrontTextInstruction}
                             onChange={(e) => setRefineFrontTextInstruction(e.target.value)}
                             placeholder="توجيهات تعديل الوجه الأمامي..."
-                            className="w-full min-h-[68px] px-3 py-2 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-[#5EC6F2]/60"
+                            className="w-full min-h-[68px] px-3 py-2 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-white/25"
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className={`p-3 rounded-xl border transition-colors ${refineModifyBackText ? "bg-[#5EC6F2]/[0.06] border-[#5EC6F2]/40" : "bg-[#181B20] border-white/[0.06]"}`}>
+                    <div className={`p-3 rounded-lg border transition-colors ${refineModifyBackText ? "bg-white/[0.04] border-white/20" : "bg-[#121418] border-white/[0.06]"}`}>
                       <label className="flex items-center gap-2 cursor-pointer select-none">
                         <input
                           type="checkbox"
@@ -4767,15 +4265,15 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             value={refineBackTextInstruction}
                             onChange={(e) => setRefineBackTextInstruction(e.target.value)}
                             placeholder="توجيهات صياغة الترجمة..."
-                            className="w-full min-h-[68px] px-3 py-2 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-[#5EC6F2]/60"
+                            className="w-full min-h-[68px] px-3 py-2 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-white/25"
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className="p-3 rounded-xl border bg-[#181B20] border-white/[0.06]">
+                    <div className="p-3 rounded-lg border bg-[#121418] border-white/[0.06]">
                       <span className="font-semibold text-xs text-white block mb-2">أدوات التعريف الألمانية</span>
-                      <div className="flex bg-[#121316] rounded-lg p-0.5 text-[11px]">
+                      <div className="flex bg-[#181B20] border border-white/[0.06] rounded-lg p-0.5 text-[11px]">
                         {[
                           { val: "keep", label: "إبقاء" },
                           { val: "on", label: "تشغيل" },
@@ -4786,9 +4284,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             key={opt.val}
                             type="button"
                             onClick={() => setRefineGermanArticlesMode(opt.val as any)}
-                            className={`flex-1 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            className={`flex-1 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                               refineGermanArticlesMode === opt.val
-                                ? "bg-[#5EC6F2] text-[#0E171D]"
+                                ? "bg-[#262B35] text-white"
                                 : "text-[#9AA3AF] hover:text-white"
                             }`}
                           >
@@ -4798,9 +4296,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-xl border bg-[#181B20] border-white/[0.06]">
+                    <div className="p-3 rounded-lg border bg-[#121418] border-white/[0.06]">
                       <span className="font-semibold text-xs text-white block mb-2">صيغة الجمع الألمانية</span>
-                      <div className="flex bg-[#121316] rounded-lg p-0.5 text-[11px]">
+                      <div className="flex bg-[#181B20] border border-white/[0.06] rounded-lg p-0.5 text-[11px]">
                         {[
                           { val: "keep", label: "إبقاء" },
                           { val: "on", label: "تشغيل" },
@@ -4811,9 +4309,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             key={opt.val}
                             type="button"
                             onClick={() => setRefineGermanPluralMode(opt.val as any)}
-                            className={`flex-1 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                            className={`flex-1 py-1 rounded-md font-medium transition-colors cursor-pointer ${
                               refineGermanPluralMode === opt.val
-                                ? "bg-[#5EC6F2] text-[#0E171D]"
+                                ? "bg-[#262B35] text-white"
                                 : "text-[#9AA3AF] hover:text-white"
                             }`}
                           >
@@ -4826,7 +4324,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           value={refineGermanPluralInstruction}
                           onChange={(e) => setRefineGermanPluralInstruction(e.target.value)}
                           placeholder="تعليمات صيغة الجمع (اختياري)..."
-                          className="w-full min-h-[56px] mt-2 px-3 py-2 bg-[#121316] border border-white/[0.07] rounded-xl text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-[#5EC6F2]/60"
+                          className="w-full min-h-[56px] mt-2 px-3 py-2 bg-[#181B20] border border-white/[0.07] rounded-lg text-xs text-white placeholder-[#6B7280] focus:outline-hidden resize-none focus:border-white/25"
                         />
                       )}
                     </div>
@@ -4836,7 +4334,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setShowRefinePanel(false)}
-                      className="h-9 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] text-xs font-semibold transition-colors cursor-pointer"
+                      className="h-9 px-4 rounded-lg bg-[#1B1E24] hover:bg-white/[0.06] border border-white/[0.08] text-[#D1D5DB] text-xs font-medium transition-colors cursor-pointer"
                     >
                       إلغاء
                     </button>
@@ -4844,7 +4342,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                       type="button"
                       onClick={handleRefineCards}
                       disabled={loading}
-                      className="h-9 px-5 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-lg bg-white hover:bg-white/90 text-[#121316] text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>تطبيق التعديل</span>
@@ -4853,245 +4351,11 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                 </div>
               )}
 
-              {/* Import Configuration Panel */}
-              {showImportDialog && (
-                <div className="bg-[#16181D] border border-[#5EC6F2]/30 rounded-2xl p-4 sm:p-5 space-y-4 text-right">
-                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Save className="w-4 h-4 text-[#5EC6F2]" />
-                      <span>الحفظ في المكتبة</span>
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setShowImportDialog(false)}
-                      className="w-8 h-8 flex items-center justify-center text-[#9AA3AF] hover:text-white rounded-lg hover:bg-white/[0.06] cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold text-[#9AA3AF] block">الوجهة</span>
-                      <div className="flex gap-1 bg-[#181B20] p-1 rounded-xl border border-white/[0.06]">
-                        <button
-                          type="button"
-                          onClick={() => setImportTargetMode("new")}
-                          className={`flex-1 h-9 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                            importTargetMode === "new"
-                              ? "bg-[#5EC6F2] text-[#0E171D]"
-                              : "text-[#9AA3AF] hover:text-white"
-                          }`}
-                        >
-                          مجلد جديد
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setImportTargetMode("existing")}
-                          className={`flex-1 h-9 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                            importTargetMode === "existing"
-                              ? "bg-[#5EC6F2] text-[#0E171D]"
-                              : "text-[#9AA3AF] hover:text-white"
-                          }`}
-                        >
-                          مجلد موجود
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {importTargetMode === "new" ? (
-                        <>
-                          <div className="space-y-1">
-                            <span className="text-xs font-semibold text-[#9AA3AF] block">اسم المجلد</span>
-                            <input
-                              type="text"
-                              value={customImportName}
-                              onChange={(e) => setCustomImportName(e.target.value)}
-                              className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-semibold text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                              placeholder="اسم المجلد..."
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <span className="text-xs font-semibold text-[#9AA3AF] block">المجلد الأب (اختياري)</span>
-                            <select
-                              value={parentFolderIdForNew}
-                              onChange={(e) => setParentFolderIdForNew(e.target.value)}
-                              className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-semibold text-white focus:outline-hidden focus:border-[#5EC6F2]/60"
-                            >
-                              <option value="" className="bg-[#1B1E24]">الجذر الرئيسي</option>
-                              {folders.map((f) => (
-                                <option key={f.id} value={f.id} className="bg-[#1B1E24]">{f.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="space-y-1">
-                          <span className="text-xs font-semibold text-[#9AA3AF] block">المجلد المستهدف</span>
-                          <select
-                            value={selectedExistingFolderId}
-                            onChange={(e) => setSelectedExistingFolderId(e.target.value)}
-                            className="w-full h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-semibold text-white focus:outline-hidden focus:border-[#5EC6F2]/60"
-                          >
-                            {folders.map((f) => (
-                              <option key={f.id} value={f.id} className="bg-[#1B1E24]">{f.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border-t border-white/[0.06] pt-3 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleImport}
-                      className="h-10 px-5 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-xs transition-colors cursor-pointer flex items-center gap-2 tabular-nums"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>حفظ المحدد ({selectedCardIds.length})</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {reviewMode && folderCards.length > 0 ? (
-                /* Interactive Review Mode */
-                <div className="bg-[#16181D] rounded-2xl border border-white/[0.07] p-4 sm:p-5 space-y-4 text-right">
-                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
-                    <h4 className="font-bold text-xs text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-[#5EC6F2]" />
-                      <span>مراجعة البطاقات</span>
-                    </h4>
-                    <span className="text-xs font-mono font-bold text-[#9AA3AF] tabular-nums">
-                      {currentReviewIndex + 1} / {folderCards.length}
-                    </span>
-                  </div>
-
-                  <div className="w-full bg-white/[0.08] h-1 rounded-full overflow-hidden">
-                    <div
-                      className="h-full transition-all duration-300 bg-[#5EC6F2]"
-                      style={{
-                        width: `${((currentReviewIndex + 1) / folderCards.length) * 100}%`
-                      }}
-                    />
-                  </div>
-
-                  {(() => {
-                    const card = folderCards[currentReviewIndex];
-                    if (!card) return null;
-                    return (
-                      <div className="space-y-4">
-                        <div className="relative w-full max-w-[356px] h-[466px] mx-auto select-none overflow-hidden rounded-[24px]">
-                          <AnimatePresence initial={false} custom={reviewDirection} mode="popLayout">
-                            <motion.div
-                              key={card.id}
-                              custom={reviewDirection}
-                              variants={{
-                                enter: (dir: number) => ({
-                                  x: dir > 0 ? -300 : 300,
-                                  rotate: dir > 0 ? -8 : 8,
-                                  opacity: 0,
-                                  scale: 0.95,
-                                }),
-                                center: {
-                                  x: 0,
-                                  rotate: 0,
-                                  opacity: 1,
-                                  scale: 1,
-                                  zIndex: 10,
-                                  transition: {
-                                    duration: 0.24,
-                                    ease: [0.16, 1, 0.3, 1],
-                                  }
-                                },
-                                exit: (dir: number) => ({
-                                  x: dir > 0 ? 300 : -300,
-                                  rotate: dir > 0 ? 8 : -8,
-                                  opacity: 0,
-                                  scale: 0.95,
-                                  zIndex: 0,
-                                  transition: {
-                                    duration: 0.2,
-                                    ease: [0.16, 1, 0.3, 1],
-                                  }
-                                })
-                              }}
-                              initial="enter"
-                              animate="center"
-                              exit="exit"
-                              className="absolute inset-2"
-                            >
-                              <BrowseCard
-                                card={adaptAICardToFlashcard(card)}
-                                globalFlipped={reviewFlipped}
-                                onFlipToggle={() => setReviewFlipped(!reviewFlipped)}
-                                hideFront={false}
-                                hideBack={false}
-                                frontLang={activeAiFolder?.frontLang || "en"}
-                                backLang={activeAiFolder?.backLang || "ar"}
-                                onDiscard={() => {
-                                  handleReviewDelete(card.id);
-                                }}
-                                onKeep={() => {
-                                  if (!selectedCardIds.includes(card.id)) {
-                                    setSelectedCardIds([...selectedCardIds, card.id]);
-                                  }
-                                  if (currentReviewIndex < folderCards.length - 1) {
-                                    handleReviewNext();
-                                  } else {
-                                    showToast("اكتملت مراجعة جميع البطاقات", "success");
-                                    setReviewMode(false);
-                                  }
-                                }}
-                                onEdit={() => {
-                                  setEditingCard(card);
-                                }}
-                                onImageError={(failedUrl) => handleHealAiCardImage(card.id, failedUrl)}
-                              />
-                            </motion.div>
-                          </AnimatePresence>
-                        </div>
-
-                        <div className="w-full max-w-[356px] mx-auto">
-                          <div className="flex items-center justify-between bg-[#181B20] border border-white/[0.07] rounded-xl p-1">
-                            <button
-                              type="button"
-                              onClick={handleReviewPrev}
-                              disabled={currentReviewIndex === 0}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/[0.06] disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer"
-                            >
-                              <ChevronRight className="w-4 h-4" />
-                              <span>السابقة</span>
-                            </button>
-
-                            <span className="font-mono text-xs font-bold text-[#9AA3AF] tabular-nums select-none">
-                              {currentReviewIndex + 1} / {folderCards.length}
-                            </span>
-
-                            <button
-                              type="button"
-                              onClick={handleReviewNext}
-                              disabled={currentReviewIndex === folderCards.length - 1}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:bg-white/[0.06] disabled:opacity-25 disabled:pointer-events-none transition-colors cursor-pointer"
-                            >
-                              <span>التالية</span>
-                              <ChevronLeft className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              ) : (
-                /* Cards Listing Section */
-                <div className="space-y-3">
+              {/* Cards Listing Section */}
+              <div className="space-y-3">
                   {/* Quick Single-Card Add Inline Bar */}
                   {showQuickAddCard && (
-                    <div className="bg-[#16181D] border border-white/[0.08] rounded-2xl p-3 space-y-1.5">
+                    <div className="bg-[#16181D] border border-white/[0.07] rounded-xl p-3 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
@@ -5109,13 +4373,13 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           placeholder="اكتب كلمة أو مفهوماً لإضافة بطاقة واحدة..."
                           disabled={quickAddLoading}
                           dir="auto"
-                          className="flex-1 h-9 px-3 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60 disabled:opacity-60"
+                          className="flex-1 h-9 px-3 bg-[#121418] border border-white/[0.07] rounded-lg text-xs font-medium text-white placeholder-[#6B7280] focus:outline-hidden focus:border-white/25 disabled:opacity-60"
                         />
                         <button
                           type="button"
                           onClick={handleQuickAddSingleCard}
                           disabled={quickAddLoading || !quickAddInput.trim()}
-                          className="h-9 px-3.5 bg-[#5EC6F2] hover:bg-[#77D2F7] disabled:opacity-40 text-[#0E171D] rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                          className="h-9 px-3.5 bg-white hover:bg-white/90 disabled:opacity-40 text-[#121316] rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         >
                           {quickAddLoading ? (
                             <>
@@ -5135,7 +4399,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                             setShowQuickAddCard(false);
                             setQuickAddError(null);
                           }}
-                          className="h-9 w-9 flex items-center justify-center rounded-xl text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                          className="h-9 w-9 flex items-center justify-center rounded-lg text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
                           title="إغلاق"
                         >
                           <X className="w-4 h-4" />
@@ -5147,107 +4411,35 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                     </div>
                   )}
 
-                  {/* Search & Filter Strip matching MediaExplorerView */}
-                  {folderCards.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="relative flex-1 min-w-[180px]">
-                          <Search className="w-4 h-4 text-[#6B7280] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={cardSearchQuery}
-                            onChange={(e) => setCardSearchQuery(e.target.value)}
-                            placeholder="بحث في البطاقات..."
-                            dir="auto"
-                            className="w-full h-10 pr-9 pl-8 bg-[#181B20] border border-white/[0.06] rounded-xl text-xs sm:text-sm text-white placeholder-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]/60"
-                          />
-                          {cardSearchQuery && (
-                            <button
-                              type="button"
-                              onClick={() => setCardSearchQuery("")}
-                              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#9AA3AF] hover:text-white cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-
-                        {selectedCardIds.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-[#9AA3AF] tabular-nums">
-                              محدد: {selectedCardIds.length}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={handleDeleteSelectedCards}
-                              className="h-9 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-400 flex items-center gap-1.5 cursor-pointer tabular-nums transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>حذف المحدد</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06]">
-                        <div className="flex items-center gap-1">
-                          {(
-                            [
-                              { id: "all", label: "الكل" },
-                              { id: "no_image", label: "بدون صورة" },
-                              { id: "has_article", label: "بأداة" }
-                            ] as const
-                          ).map((tab) => {
-                            const active = cardFilterMode === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => setCardFilterMode(tab.id)}
-                                className={`relative px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                                  active ? "text-[#5EC6F2]" : "text-[#9AA3AF] hover:text-white"
-                                }`}
-                              >
-                                {tab.label}
-                                {active && (
-                                  <span className="absolute bottom-0 inset-x-1 h-[2px] bg-[#5EC6F2] rounded-full" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-
+                  {/* Selection Action Bar (shown only when user manually selects cards) */}
+                  {selectedCardIds.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-[#16181D] border border-white/[0.07]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#D1D5DB] tabular-nums">
+                          محدد: {selectedCardIds.length}
+                        </span>
                         <button
                           type="button"
-                          onClick={handleSelectAll}
-                          className="text-xs font-semibold text-[#9AA3AF] hover:text-white py-2 px-1 transition-colors cursor-pointer"
+                          onClick={() => setSelectedCardIds([])}
+                          className="text-xs text-[#9AA3AF] hover:text-white transition-colors cursor-pointer"
                         >
-                          {selectedCardIds.length === folderCards.length ? "إلغاء الكل" : "تحديد الكل"}
+                          إلغاء التحديد
                         </button>
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleDeleteSelectedCards}
+                        className="h-8 px-3 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-400 flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>حذف المحدد</span>
+                      </button>
                     </div>
                   )}
 
                   {/* Cards List (Clean Simple Theme Rows) */}
                   <div className="divide-y divide-white/[0.06] border-b border-white/[0.06]">
-                    {filteredFolderCards.length === 0 && folderCards.length > 0 ? (
-                      <div className="py-10 text-center space-y-2.5">
-                        <p className="text-xs text-[#9AA3AF]">
-                          لا توجد بطاقات مطابقة للتصفية الحالية
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCardFilterMode("all");
-                            setCardSearchQuery("");
-                          }}
-                          className="h-8 px-3.5 bg-white/[0.06] hover:bg-white/[0.1] text-[#5EC6F2] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          عرض جميع البطاقات
-                        </button>
-                      </div>
-                    ) : (
-                    filteredFolderCards.map((card) => {
+                    {folderCards.map((card) => {
                       const isSelected = selectedCardIds.includes(card.id);
                       const cardColor = activeAiFolder.color || "#5EC6F2";
                       return (
@@ -5298,84 +4490,32 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                               const sanitized = sanitizeCardArticleAndSentence(card);
                               const isSentence = isGermanSentence(card.frontText || "");
                               return (
-                                <div className="min-w-0">
-                                  <div className="flex items-baseline gap-1.5" dir="ltr">
-                                    {!isSentence && sanitized.correctArticle && (
-                                      <span className="text-xs font-semibold text-[#5EC6F2] shrink-0">
-                                        {sanitized.correctArticle === "die-plural" ? "die" : sanitized.correctArticle}
-                                      </span>
-                                    )}
-                                    <h4 className="font-semibold text-white text-sm sm:text-[15px] group-hover:text-[#5EC6F2] transition-colors whitespace-pre-wrap">
-                                      {sanitized.frontText}
-                                    </h4>
+                                <div className="min-w-0 flex-1 text-right">
+                                  <div className="text-right">
+                                    <span className="inline-flex items-baseline gap-1.5 max-w-full" dir="ltr">
+                                      {!isSentence && sanitized.correctArticle && (
+                                        <span className="text-xs font-semibold text-[#5EC6F2] shrink-0">
+                                          {sanitized.correctArticle === "die-plural" ? "die" : sanitized.correctArticle}
+                                        </span>
+                                      )}
+                                      <h4 className="font-semibold text-white text-sm sm:text-[15px] group-hover:text-[#5EC6F2] transition-colors whitespace-pre-wrap text-left">
+                                        {sanitized.frontText}
+                                      </h4>
+                                    </span>
                                   </div>
-                                  {cardPluralToggle[card.id] && card.pluralText ? (
-                                    <p className="text-xs text-[#5EC6F2] font-medium mt-0.5 whitespace-pre-wrap" dir="ltr">
-                                      {card.pluralText}
-                                    </p>
-                                  ) : (
-                                    <p className="text-xs text-[#9AA3AF] mt-0.5 whitespace-pre-wrap">
-                                      {card.backText}{card.translationHint ? ` · ${card.translationHint}` : ""}
-                                    </p>
-                                  )}
+                                  <p className="text-xs text-[#9AA3AF] mt-0.5 whitespace-pre-wrap text-right">
+                                    {card.backText}
+                                  </p>
                                 </div>
                               );
                             })()}
                           </div>
 
-                          {/* Clean Unboxed Row Actions */}
+                          {/* Minimal Row Actions: Edit & Delete Only */}
                           <div
                             className="flex items-center gap-0.5 shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {card.isPluralMode && card.pluralText && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextShowPlural = !cardPluralToggle[card.id];
-                                  setCardPluralToggle(prev => ({
-                                    ...prev,
-                                    [card.id]: nextShowPlural
-                                  }));
-                                  if (nextShowPlural) {
-                                    speakClient(card.pluralText || "", card.pluralLang || "de");
-                                  } else {
-                                    speakClient(card.frontText, activeAiFolder.frontLang);
-                                  }
-                                }}
-                                className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                                  cardPluralToggle[card.id]
-                                    ? "text-[#5EC6F2] bg-[#5EC6F2]/12"
-                                    : "text-[#6B7280] hover:text-[#5EC6F2] hover:bg-white/[0.06]"
-                                }`}
-                                title={cardPluralToggle[card.id] ? "الترجمة الأصلية" : "صيغة الجمع"}
-                              >
-                                <Plus className="w-4 h-4" />
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleFetchImageForSingleCard(card.id);
-                              }}
-                              disabled={loading}
-                              className="w-8 h-8 flex items-center justify-center text-[#6B7280] hover:text-[#5EC6F2] hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer disabled:opacity-40"
-                              title="جلب صورة للبطاقة"
-                            >
-                              <Image className="w-4 h-4" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => speakClient(cardPluralToggle[card.id] && card.pluralText ? card.pluralText : card.frontText, activeAiFolder.frontLang)}
-                              className="w-8 h-8 flex items-center justify-center text-[#6B7280] hover:text-[#5EC6F2] hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
-                              title="استماع"
-                            >
-                              <Volume2 className="w-4 h-4" />
-                            </button>
-
                             <button
                               type="button"
                               onClick={() => setEditingCard(card)}
@@ -5396,10 +4536,9 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
                           </div>
                         </div>
                       );
-                    }))}
+                    })}
                   </div>
                 </div>
-              )}
 
             </div>
           )
